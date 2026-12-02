@@ -11,14 +11,18 @@ Early and **not released**: it is not on PyPI and no license has been chosen yet
 
 ```
 pip install git+https://github.com/zafrem/crownscope             # core: PyYAML only
+pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"   # + image/video media signal (video also needs ffmpeg)
 pip install "crownscope[embed] @ git+https://github.com/zafrem/crownscope"   # + sentence embeddings
 pip install "crownscope[model] @ git+https://github.com/zafrem/crownscope"   # + language-model signals
 ```
 
-**Nothing has been evaluated on real labeled Korean data.** The weights, thresholds and reference values in the
+**Nothing has been evaluated on real labeled Korean bulk-abuse posts.** The weights, thresholds and reference values in the
 bundled packs (`blog`, `shopping`) are placeholders. Every figure on the showcase site comes from synthetic sets
-used to test the tooling. The only language-model evaluation so far is small and synthetic (`ppl` on Qwen2.5 0.5B
-and 1.5B): a weak signal, and on one set it pointed the wrong way.
+used to test the tooling. Small public-dataset checks so far: `ppl` on Qwen2.5 0.5B and 1.5B was a weak signal and reversed
+direction on one set; on 1,500 short real Naver shopping reviews (`shopping` pack) there were 0 false positives (all under
+500 characters), and on 120 longer Korean texts (KLUE-MRC vs. standalone LLM news/personas) the unfitted `blog` pack reached
+ROC-AUC 0.68 (0.74 with `novelty`) while grading all documents `low`; and `media` was checked on synthetic clips plus 14 real
+photos and 8 real videos (0% false positives, strong photo recall, 25% trim recall on single-take videos without cuts).
 
 ## Use
 
@@ -59,7 +63,7 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 | `burst` | sentence-to-sentence variation in predictability | a language model | built, not yet evaluated |
 | `fast_detect` | probability curvature (Fast-DetectGPT style) | a language model | built, not yet evaluated |
 | `binoculars` | observer/performer perplexity ratio | two models, one tokenizer | built, not yet evaluated |
-| `media` | images and videos that other documents in the window also use | a stream, `meta.media`, Pillow (video: ffmpeg) | built, not yet evaluated on real posts; measured on synthetic clips only (`docs/media-evaluation.md` in the forge repo) |
+| `media` | images and videos that other documents in the window also use | a stream, `meta.media`, Pillow (video: ffmpeg) | built, not yet evaluated on real posts; measured on synthetic clips and a small real photo/video sample (`docs/media-evaluation.md` in the forge repo) |
 
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars` and `media` are disabled in the bundled packs. A pack enables one by
 listing it in `signals` and `weights` and naming the model(s) in its options; nothing is downloaded or loaded otherwise.

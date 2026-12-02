@@ -11,13 +11,17 @@
 
 ```
 pip install git+https://github.com/zafrem/crownscope             # 코어: PyYAML만 필요
+pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"   # + 이미지·동영상 미디어 신호(동영상은 ffmpeg 필요)
 pip install "crownscope[embed] @ git+https://github.com/zafrem/crownscope"   # + 문장 임베딩
 pip install "crownscope[model] @ git+https://github.com/zafrem/crownscope"   # + 언어 모델 신호
 ```
 
-**라벨이 붙은 실제 한국어 데이터로는 아직 평가하지 않았습니다.** 기본 팩(`blog`, `shopping`)의 가중치, 임계값, 기준값은
-임시값입니다. 쇼케이스 사이트의 모든 수치는 도구를 시험하려고 만든 합성 데이터에서 나온 것입니다. 지금까지의 언어 모델
-평가는 작은 합성 데이터에서 `ppl`을 Qwen2.5 0.5B와 1.5B로 본 것뿐이며, 약한 신호였고 한 데이터에서는 방향이 반대였습니다.
+**라벨이 붙은 실제 한국어 대량 생성 게시물로는 아직 평가하지 않았습니다.** 기본 팩(`blog`, `shopping`)의 가중치, 임계값, 기준값은
+임시값입니다. 쇼케이스 사이트의 모든 수치는 도구를 시험하려고 만든 합성 데이터에서 나온 것입니다. 공개 데이터로 한 소규모 점검에서는
+Qwen2.5 0.5B와 1.5B의 `ppl`이 약한 신호였고 한 데이터에서는 방향이 반대였습니다. 실제 네이버 쇼핑 리뷰 1,500건(`shopping` 팩)에서는
+모두 500자 미만이라 오탐이 0건이었고, 500자 이상 한국어 120건(KLUE-MRC 대 단독 LLM 뉴스·페르소나)에서는 학습 전 `blog` 팩의
+ROC-AUC가 0.68(`novelty` 추가 시 0.74)이었지만 모든 문서가 `low` 등급에 머물렀습니다. `media`는 합성 영상과 실제 사진 14장·동영상 8편으로
+측정했습니다(오탐 0%, 사진 재현율 양호, 장면 전환이 없는 원테이크 영상의 트리밍 재현율은 25%).
 
 ## 사용
 
@@ -57,7 +61,7 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 | `burst` | 문장마다 달라지는 예측 가능성의 변동 | 언어 모델 | 구현됨, 아직 평가 전 |
 | `fast_detect` | 확률 곡률(Fast-DetectGPT 방식) | 언어 모델 | 구현됨, 아직 평가 전 |
 | `binoculars` | 관찰자/수행자 퍼플렉시티 비율 | 토크나이저가 같은 모델 두 개 | 구현됨, 아직 평가 전 |
-| `media` | 창 안의 다른 문서도 쓰는 이미지와 동영상 | 스트림, `meta.media`, Pillow(동영상은 ffmpeg) | 구현됨, 실제 게시물로는 아직 평가 전, 합성 영상으로만 측정함(포지 저장소의 `docs/media-evaluation.md`) |
+| `media` | 창 안의 다른 문서도 쓰는 이미지와 동영상 | 스트림, `meta.media`, Pillow(동영상은 ffmpeg) | 구현됨, 실제 게시물로는 아직 평가 전, 합성 영상과 소규모 실제 사진·동영상으로 측정함(포지 저장소의 `docs/media-evaluation.md`) |
 
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
 옵션에 모델을 지정하면 켜지며, 그렇지 않으면 아무것도 내려받거나 불러오지 않습니다.
