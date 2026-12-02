@@ -44,7 +44,7 @@ read with `--encoding cp949`.
 
 ## Signals
 
-All ten signals in the specification are built. A signal that cannot run is left out of the average and says why;
+All eleven signals in the specification are built. A signal that cannot run is left out of the average and says why;
 it is never counted as zero. Text under 500 characters gets no score unless a duplicate or repeated layout is found.
 
 | Signal | Looks at | Needs | State |
@@ -59,9 +59,16 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 | `burst` | sentence-to-sentence variation in predictability | a language model | built, not yet evaluated |
 | `fast_detect` | probability curvature (Fast-DetectGPT style) | a language model | built, not yet evaluated |
 | `binoculars` | observer/performer perplexity ratio | two models, one tokenizer | built, not yet evaluated |
+| `media` | images and videos that other documents in the window also use | a stream, `meta.media`, Pillow (video: ffmpeg) | built, not yet evaluated on real posts; measured on synthetic clips only (`docs/media-evaluation.md` in the forge repo) |
 
-`embed_sim`, `ppl`, `burst`, `fast_detect` and `binoculars` are disabled in the bundled packs. A pack enables one by
+`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars` and `media` are disabled in the bundled packs. A pack enables one by
 listing it in `signals` and `weights` and naming the model(s) in its options; nothing is downloaded or loaded otherwise.
+
+`media` needs no model. Attach files to a document as `meta["media"]` (paths, or hashes you computed yourself); `crownscope analyze`
+reads a `media` column (paths separated by `|`) or key, with `--media-root` for relative paths. Only 64-bit fingerprints are
+kept, never the files. It finds reuse of the same photo or clip, not edited or AI-generated media: crops and rotations
+copies are missed (mirrored copies and trimmed videos are found), and a stock photo or logo looks like reuse unless it is listed in `lists.media_ignore`.
+Install with `pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"`.
 
 ## Translations
 

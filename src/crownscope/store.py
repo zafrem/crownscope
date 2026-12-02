@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Callable, NamedTuple
 
 from .embedding import EmbeddingIndex, SentenceIndex, unpack_vector
+from .hashbits import hamming, mirror
 
 SLOT_BYTES = 4  # one 32-bit minimum per permutation
 
@@ -80,6 +81,10 @@ class Entry:
     # semantic novelty: int8 vectors of the first sentences, back to back, `sentence_dim` bytes each
     sentence_vectors: bytes | None = None
     sentence_dim: int = 0
+    # media: ((kind, (64-bit dHash, ...)), ...), one item per image or video (never the file), and how many other
+    # documents share any of it
+    media: tuple = ()
+    media_matches: int = 0
 
     @property
     def shared_units(self) -> int:
@@ -104,7 +109,7 @@ def parse_timestamp(value) -> float | None:
 class Store:
     def __init__(self, window: dict | None = None, permutations: int = 64, bands: int = 16,
                  min_similarity: float = 0.6, clock: Callable[[], float] = time.time,
-                 embed_lsh: dict | None = None, sentence_lsh: dict | None = None):
+                 embed_lsh: dict | None = None, sentence_lsh: dict | None = None, media: dict | None = None):
         if permutations % bands:
             raise ValueError("bands must divide permutations")
         self.window = window or {}
@@ -125,6 +130,16 @@ class Store:
         self._sentences = SentenceIndex(self._sentence_vector, **(sentence_lsh or {}))
         self._embed_bytes = 0  # size of one stored embedding, fixed by the first one
         self._embeddings = EmbeddingIndex(lambda doc_id: self._entries[doc_id].embedding, **(embed_lsh or {}))
+        # Media: hashes within `max_distance` bits differ in at most that many of the `max_distance + 1` chunks the hash
+        # is cut into, so at least one chunk is equal (pigeonhole); a lookup needs only exact chunk matches.
+        media = media or {}
+        self._media_distance = media.get("max_distance", 6)
+        self._media_frames = media.get("min_shared_frames", 2)
+        self._media_mirror = media.get("mirror", True)
+        self._media_chunks = [(64 * i // (self._media_distance + 1), 64 * (i + 1) // (self._media_distance + 1))
+                              for i in range(self._media_distance + 1)]
+        self._media_buckets: dict[tuple[int, int], set[str]] = defaultdict(set)
+        self._media_docs = 0
         self.on_evict: Callable[["Entry"], None] | None = None  # called for window evictions, not replacements
 
     def get(self, doc_id: str) -> "Entry":
@@ -191,6 +206,42 @@ class Store:
                 self._buckets[key].add(entry.doc_id)
         if entry.structure is not None:
             self._structures[entry.structure].add(entry.doc_id)
+        if entry.media:
+            self._media_docs += 1
+            for key in self._media_keys(h for _, hashes in entry.media for h in hashes):
+                self._media_buckets[key].add(entry.doc_id)
+
+    def _media_keys(self, hashes):
+        return {(i, (h >> lo) & ((1 << (hi - lo)) - 1)) for h in hashes for i, (lo, hi) in enumerate(self._media_chunks)}
+
+    @property
+    def media_size(self) -> int:
+        """Documents in the window that carry media."""
+        return self._media_docs
+
+    def media_matches(self, items: tuple, exclude: str | None = None) -> list[tuple[str, int]]:
+        """(doc_id, smallest bit distance) of stored documents sharing media with `items`, closest first.
+
+        Same kind only. An image matches an image within `max_distance` bits; a video matches a video when at least
+        `min_shared_frames` of its frames do (fewer if either video has fewer frames). With `mirror`, a left-right
+        mirrored copy matches too: the lookup tries each hash and its mirror.
+        """
+        found: dict[str, int] = {}
+        for kind, hashes in items:
+            forms = [(h, mirror(h)) if self._media_mirror else (h,) for h in hashes]
+            candidates: set[str] = set()
+            for key in self._media_keys(f for form in forms for f in form):
+                candidates |= self._media_buckets.get(key, set())
+            for doc_id in candidates - {exclude}:
+                for other_kind, other in self._entries[doc_id].media:
+                    if other_kind != kind:
+                        continue
+                    dists = [min((hamming(f, b) for f in form for b in other), default=99) for form in forms]
+                    shared = [d for d in dists if d <= self._media_distance]
+                    need = 1 if kind == "image" else min(self._media_frames, len(hashes), len(other))
+                    if len(shared) >= need:
+                        found[doc_id] = min(found.get(doc_id, 99), min(shared))
+        return sorted(found.items(), key=lambda x: (x[1], x[0]))
 
     def cluster_state(self) -> dict:
         """What the entries alone cannot tell: cluster founding order and time bounds (for saving)."""
@@ -297,6 +348,13 @@ class Store:
             ids.discard(doc_id)
             if not ids:
                 del self._structures[entry.structure]
+        if entry.media:
+            self._media_docs -= 1
+            for key in self._media_keys(h for _, hashes in entry.media for h in hashes):
+                bucket = self._media_buckets[key]
+                bucket.discard(doc_id)
+                if not bucket:
+                    del self._media_buckets[key]
 
     def expire(self, now: float) -> None:
         """Evict by count and by age (NFR-4). Oldest-inserted first."""

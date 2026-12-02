@@ -6,7 +6,7 @@ fingerprints. The document text itself is never kept.
 from __future__ import annotations
 
 from . import extractors
-from .extractors import Context, embed_sim, near_dup, novelty, structure
+from .extractors import Context, embed_sim, media, near_dup, novelty, structure
 from .baseline import build_baseline
 from .embedding import pack_vector
 from .normalize import normalize
@@ -33,6 +33,10 @@ class Session:
         nsem = pack.options.get("novelty", {}).get("semantic", {})
         if nsem.get("enabled") and "novelty" in pack.signals:
             kwargs["sentence_lsh"] = nsem["lsh"]
+        md = pack.options.get("media", {})
+        if md and "media" in pack.signals:
+            kwargs["media"] = {"max_distance": md["max_distance"], "mirror": md.get("mirror", True),
+                               "min_shared_frames": md["video"]["min_shared_frames"]}
         self.store = Store(window if window is not None else pack.window, **kwargs)
         self._n = 0
         # Called as on_evict(doc_id, Result) with the final result of a document the window drops.
@@ -54,7 +58,7 @@ class Session:
                       evidence=[Evidence(*ev) for ev in e.evidence])
         if e.signals is None:  # saved before re-grading data existed: grade and score only
             return Result(grade=e.grade, score=e.score, signals=[], **common)
-        signals = _signals(pack, e, self.store.size)
+        signals = _signals(pack, e, self.store.size, self.store.media_size)
         grade, score, confidence = self.detector.aggregate(signals, e.chars, e.chars < pack.min_length)
         return Result(grade=grade, score=score, confidence=confidence, signals=signals, **common)
 
@@ -94,6 +98,12 @@ class Session:
         else:
             units = facts = ()
             scan = None
+        md = opts.get("media", {})
+        if "media" in self.detector.pack.signals and md and meta.get("media"):
+            items, _ = media.get_items(ctx, self.detector.pack.lists, md)
+            shared = media.find_matches(ctx, items) if items else []
+        else:
+            items, shared = (), []
         entry = Entry(
             doc_id=doc_id, ts=ts, minhash=minhash, structure=sfp,
             author=meta.get("author"), source=meta.get("source"), product=meta.get("product"),
@@ -109,6 +119,7 @@ class Session:
             units=units, facts=facts, shared_mask=scan.mask if scan else 0, unique_facts=scan.lex.unique if scan else 0,
             sentence_vectors=b"".join(scan.vectors) if scan and scan.vectors else None,
             sentence_dim=len(scan.vectors[0]) if scan and scan.vectors else 0,
+            media=items, media_matches=len(shared),
         )
         if vec is not None:
             result.models["embed_sim"] = {"name": ctx.embedder.name, "dim": ctx.embedder.dim}
@@ -119,7 +130,7 @@ class Session:
         if entry.doc_id in self.store and entry.cluster is not None:
             result.cluster = self.store.cluster_stats(entry.cluster, self.detector.pack.cluster.get("min_span_hours"))
         # Earlier documents this one confirms as duplicates may now deserve a higher grade (FR-5.6).
-        result.regraded = regrade_members(self.detector, self.store, doc_id, matches, repeats, semantic, scan)
+        result.regraded = regrade_members(self.detector, self.store, doc_id, matches, repeats, semantic, scan, shared)
         return result
 
     def record(self, doc_id: str) -> dict | None:

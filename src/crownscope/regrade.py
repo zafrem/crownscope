@@ -15,19 +15,20 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from .extractors import embed_sim, near_dup, novelty, structure
+from .extractors import embed_sim, media, near_dup, novelty, structure
 from .result import Signal
 
-RELATIONAL = ("near_dup", "structure", "embed_sim", "novelty")
+RELATIONAL = ("near_dup", "structure", "embed_sim", "novelty", "media")
 
 
 def _available(entry, name: str) -> bool:
     if name == "novelty":
         return True  # whether it can be measured depends on the amount of text; see novelty.score_from_state
-    return {"near_dup": entry.minhash, "structure": entry.structure, "embed_sim": entry.embedding}[name] is not None
+    return {"near_dup": entry.minhash, "structure": entry.structure, "embed_sim": entry.embedding,
+            "media": entry.media or None}[name] is not None
 
 
-def _relational_score(entry, name: str, store_size: int, options: dict):
+def _relational_score(entry, name: str, store_size: int, options: dict, media_size: int = 0):
     """(score, confidence) of a relational signal from the entry's current counts, or None if unavailable."""
     if not options or not _available(entry, name):
         return None
@@ -37,16 +38,18 @@ def _relational_score(entry, name: str, store_size: int, options: dict):
         return structure.score_from_count(entry.repeats, store_size, options)
     if name == "embed_sim":
         return embed_sim.score_from_stats(entry.similar, entry.similar_sum, store_size, options)
+    if name == "media":
+        return media.score_from_count(entry.media_matches, media_size, options)
     return novelty.score_from_state(len(entry.units), entry.shared_units, entry.unique_facts, entry.chars or 0,
                                     store_size, options)
 
 
-def _signals(pack, entry, store_size: int) -> list[Signal]:
+def _signals(pack, entry, store_size: int, media_size: int = 0) -> list[Signal]:
     """The entry's signals as they stand now."""
     surface = {name: (score, conf) for name, score, conf in entry.signals}
     out = []
     for name in pack.signals:
-        got = (_relational_score(entry, name, store_size, pack.options.get(name)) if name in RELATIONAL
+        got = (_relational_score(entry, name, store_size, pack.options.get(name), media_size) if name in RELATIONAL
                else surface.get(name))
         out.append(Signal(name, score=got[0], confidence=got[1]) if got
                    else Signal(name, status="unavailable", reason="not available for this document"))
@@ -80,15 +83,15 @@ def _update_evidence(entry, signal: str, numbers: dict, new_id: str, cap: int, k
 
 
 def regrade_members(detector, store, new_id: str, matches: list, repeats: list, semantic: list = (),
-                    scan=None) -> list[dict]:
+                    scan=None, shared: list = ()) -> list[dict]:
     """Raise the counts of every document that `new_id` matched and re-grade those whose score changes.
 
     `matches` is [(doc_id, similarity)] of near-duplicates, `repeats` the doc_ids sharing the structure
     fingerprint, `semantic` [(doc_id, cosine)] of semantic neighbours, `scan` the new document's novelty state
-    (lexical and semantic marks). Returns one {id, from, to} per document whose grade or score changed.
+    (lexical and semantic marks), `shared` [(doc_id, bits)] of documents sharing media with it. Returns one {id, from, to} per document whose grade or score changed.
     """
     pack = detector.pack
-    delta = defaultdict(lambda: {"near_dup": 0, "structure": 0, "embed_sim": 0, "marks": 0, "common": 0})
+    delta = defaultdict(lambda: {"near_dup": 0, "structure": 0, "embed_sim": 0, "marks": 0, "common": 0, "media": 0})
     sims = {"near_dup": {}, "embed_sim": {}}
     for doc_id, sim in matches:
         delta[doc_id]["near_dup"] += 1
@@ -98,6 +101,8 @@ def regrade_members(detector, store, new_id: str, matches: list, repeats: list, 
     for doc_id, sim in semantic:
         delta[doc_id]["embed_sim"] += 1
         sims["embed_sim"][doc_id] = sim
+    for doc_id, _ in shared:
+        delta[doc_id]["media"] += 1
     if scan is not None:
         for doc_id, mask in scan.marks.items():
             delta[doc_id]["marks"] |= mask
@@ -109,17 +114,18 @@ def regrade_members(detector, store, new_id: str, matches: list, repeats: list, 
         if doc_id not in store or doc_id == new_id:
             continue  # evicted meanwhile
         e = store.get(doc_id)
-        before = {n: _relational_score(e, n, store.size, pack.options.get(n)) for n in RELATIONAL}
+        before = {n: _relational_score(e, n, store.size, pack.options.get(n), store.media_size) for n in RELATIONAL}
         e.matches += d["near_dup"]
         e.repeats += d["structure"]
         e.similar += d["embed_sim"]
+        e.media_matches += d["media"]
         e.similar_sum += sims["embed_sim"].get(doc_id, 0.0)
         new_bits = d["marks"] & ~e.shared_mask
         e.shared_mask |= d["marks"]
         e.unique_facts -= d["common"]
         if e.signals is None:
             continue  # saved before re-grading existed
-        after = {n: _relational_score(e, n, store.size, pack.options.get(n)) for n in RELATIONAL}
+        after = {n: _relational_score(e, n, store.size, pack.options.get(n), store.media_size) for n in RELATIONAL}
         if before == after:
             continue  # saturated: the extra match changes nothing
         if d["near_dup"] and "near_dup" in pack.signals:
@@ -132,11 +138,14 @@ def regrade_members(detector, store, new_id: str, matches: list, repeats: list, 
             _update_evidence(e, "embed_sim", {"semantic_neighbors": f"semantic_neighbors={e.similar}",
                                               "mean_similarity": f"mean_similarity={e.similar_sum / e.similar:.2f}"},
                              new_id, pack.options["embed_sim"]["evidence_cap"])
+        if d["media"] and "media" in pack.signals:
+            _update_evidence(e, "media", {"media_matches": f"media_matches={e.media_matches}"}, new_id,
+                             pack.options["media"]["evidence_cap"])
         if (new_bits or d["common"]) and "novelty" in pack.signals:
             _update_evidence(e, "novelty", {"reused_sentences": f"reused_sentences={e.shared_units}/{len(e.units)}",
                                             "unique_facts": f"unique_facts={e.unique_facts}/{len(e.facts)}"},
                              new_id, pack.options["novelty"]["evidence_cap"])
-        grade, score, _ = detector.aggregate(_signals(pack, e, store.size), e.chars, e.chars < pack.min_length)
+        grade, score, _ = detector.aggregate(_signals(pack, e, store.size, store.media_size), e.chars, e.chars < pack.min_length)
         if (grade, score) != (e.grade, e.score):
             changes.append({"id": doc_id, "from": {"grade": e.grade, "score": e.score},
                             "to": {"grade": grade, "score": score}})

@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--text-column", default="text", help="column or JSON key holding the text")
     a.add_argument("--id-column", default="id", help="column or JSON key holding the document ID")
     a.add_argument("--encoding", default="utf-8-sig", help="input encoding (use cp949 for Excel-saved Korean CSV)")
+    a.add_argument("--media-root", help="folder that relative paths in the `media` column or key are read from "
+                   "(CSV: paths separated by |)")
     a.add_argument("--format", choices=["json", "csv"], default="json", help="output format")
     a.add_argument("-o", "--output", help="output file (default: standard output)")
     a.add_argument("--top", type=int, help="keep only the N highest-ranked documents")

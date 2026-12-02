@@ -1,4 +1,5 @@
 # Starter pack. Every number and list below is a placeholder to be fitted on labeled data (SRS phase 2).
+# media is disabled too: add it to `signals` and to each band of `weights`, and give each document meta.media.
 # embed_sim and novelty are disabled: to use one, add it to `signals` and to each band of `weights`.
 # embed_sim also needs a model name in options.embed_sim.model.name (a sentence-transformers model, or a local directory
 # when there is no network). novelty works without a model; set options.novelty.semantic.enabled and a model name to
@@ -116,6 +117,26 @@ options:
       hi: 6
     max_confidence: 0.7
     reference_store_size: 50
+    evidence_cap: 5
+  media:
+    # images and videos attached to a document (meta.media) that other documents in the window also use
+    min_side: 64  # skip images smaller than this many pixels on a side (icons, spacers, emoji)
+    min_bits: 6  # skip a hash with fewer set bits: a blank or flat image
+    max_distance: 6  # bits of 64 two difference hashes may differ and still be the same image
+    mirror: true  # a left-right mirrored copy counts as the same image
+    max_items: 20  # media items looked at per document
+    video:
+      interval_seconds: 8  # a frame at least this often, between scene cuts
+      scene_threshold: 0.3  # a cut is a change of the picture above this (0 to 1); 0 means a frame every interval_seconds
+      max_frames: 12
+      min_shared_frames: 2  # frames two videos must share to be the same video
+      timeout_seconds: 60
+      ffmpeg: ffmpeg
+    matches:  # other documents sharing media
+      lo: 0
+      hi: 3
+    max_confidence: 0.9
+    reference_store_size: 20  # documents with media the window needs before "no reuse" counts fully
     evidence_cap: 5
   embed_sim:
     model:
@@ -262,6 +283,7 @@ lists:
     name: messenger
     regex: (?:카톡|카카오톡|오픈채팅|텔레그램)\s*(?:ID|아이디|문의)?
   businesses: []
+  media_ignore: []  # hex dHashes of logos and watermarks that are not reuse
   promotional:
   - 최저가
   - 할인

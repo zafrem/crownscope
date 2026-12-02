@@ -18,7 +18,7 @@ from .pack import LM_SIGNALS, PackError
 from .persist import SessionFileError
 from .store import parse_timestamp
 
-META_FIELDS = ("author", "source", "product", "timestamp", "domain")
+META_FIELDS = ("author", "source", "product", "timestamp", "domain", "media")
 GRADE_RANK = {"low": 1, "medium": 2, "high": 3}
 
 
@@ -36,8 +36,23 @@ def _doc(doc_id, text, meta, where, extra=None):
             parse_timestamp(meta["timestamp"])
         except ValueError:
             raise InputError(f"{where}: timestamp {meta['timestamp']!r} is not epoch seconds or ISO-8601") from None
-    return {"id": doc_id, "text": text, "meta": {k: v for k, v in meta.items() if v not in (None, "")},
+    if isinstance(meta.get("media"), str):  # a CSV cell: paths separated by |
+        meta = {**meta, "media": [m.strip() for m in meta["media"].split("|") if m.strip()]}
+    return {"id": doc_id, "text": text, "meta": {k: v for k, v in meta.items() if v not in (None, "", [])},
             "extra": {k: v for k, v in (extra or {}).items() if v not in (None, "")}}
+
+
+def _as_list(media) -> list:
+    return media if isinstance(media, list) else [media]
+
+
+def _under(root, item):
+    """A media item with its relative path read from `root`; hashes and absolute paths stay as they are."""
+    path = item if isinstance(item, str) else item.get("path") if isinstance(item, dict) else None
+    if not path or Path(path).is_absolute():
+        return item
+    full = str(Path(root) / path)
+    return full if isinstance(item, str) else {**item, "path": full}
 
 
 def _read_csv(path: Path, args, delimiter: str, extra: tuple) -> list[dict]:
@@ -106,6 +121,11 @@ def read_documents(args, extra: tuple = ()) -> list[dict]:
         raise InputError(f"{path}: {e.strerror}") from None
     if not docs:
         raise InputError(f"{path}: no documents found")
+    root = getattr(args, "media_root", None)
+    if root:
+        for d in docs:
+            if d["meta"].get("media"):
+                d["meta"]["media"] = [_under(root, m) for m in _as_list(d["meta"]["media"])]
     seen = {}
     for i, d in enumerate(docs, start=1):
         if d["id"] in seen:

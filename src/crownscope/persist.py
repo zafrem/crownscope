@@ -16,8 +16,8 @@ from pathlib import Path
 from .store import Entry
 
 FORMAT = "crownscope-session"
-VERSION = 5
-READABLE_VERSIONS = (1, 2, 3, 4, 5)
+VERSION = 6
+READABLE_VERSIONS = (1, 2, 3, 4, 5, 6)
 TEXT_EVIDENCE = ("phrase", "fragment")  # evidence kinds that quote the document
 # Options that define how a fingerprint is computed: stored signatures are only comparable if these match.
 FINGERPRINT_OPTIONS = {
@@ -34,8 +34,13 @@ class SessionFileError(ValueError):
 
 
 def fingerprint_spec(pack) -> dict:
-    return {sig: ({k: pack.options[sig][k] for k in keys} if pack.options.get(sig) else None)
+    spec = {sig: ({k: pack.options[sig][k] for k in keys} if pack.options.get(sig) else None)
             for sig, keys in FINGERPRINT_OPTIONS.items()}
+    md = pack.options.get("media")
+    if md and "media" in pack.signals:  # only when enabled, so sessions saved before media existed still load
+        spec["media"] = {"hash": "dhash64", "interval_seconds": md["video"]["interval_seconds"],
+                         "scene_threshold": md["video"]["scene_threshold"], "max_frames": md["video"]["max_frames"]}
+    return spec
 
 
 def novelty_spec(pack) -> dict | None:
@@ -76,6 +81,7 @@ def _entry_to_dict(e: Entry, include_evidence: bool) -> dict:
         "units": list(e.units), "facts": list(e.facts), "shared_mask": e.shared_mask, "unique_facts": e.unique_facts,
         "sentence_vectors": base64.b64encode(e.sentence_vectors).decode("ascii") if e.sentence_vectors else None,
         "sentence_dim": e.sentence_dim,
+        "media": [[kind, [f"{h:016x}" for h in hashes]] for kind, hashes in e.media], "media_matches": e.media_matches,
     }
 
 
@@ -94,6 +100,8 @@ def _entry_from_dict(d: dict) -> Entry:
         shared_mask=d.get("shared_mask", 0), unique_facts=d.get("unique_facts", 0),
         sentence_vectors=base64.b64decode(d["sentence_vectors"]) if d.get("sentence_vectors") else None,
         sentence_dim=d.get("sentence_dim", 0),
+        media=tuple((kind, tuple(int(h, 16) for h in hashes)) for kind, hashes in d.get("media", ())),
+        media_matches=d.get("media_matches", 0),
     )
 
 
@@ -171,10 +179,13 @@ def load_session(detector, path: str | Path, window: dict | None = None, hash_on
         raise SessionFileError(
             f"{path}: saved sentence hashes were made with {header['novelty']} but the pack uses "
             f"{novelty_spec(detector.pack)}; stored documents cannot be compared with new ones")
-    if header["fingerprints"] != fingerprint_spec(detector.pack):
+    expected = fingerprint_spec(detector.pack)
+    if "media" in expected and "media" not in header["fingerprints"] and not any(r.get("media") for r in rows):
+        del expected["media"]  # saved before media existed, and holds none: nothing to compare
+    if header["fingerprints"] != expected:
         raise SessionFileError(
             f"{path}: saved fingerprints {header['fingerprints']} do not match the pack's "
-            f"{fingerprint_spec(detector.pack)}; stored documents cannot be compared with new ones")
+            f"{expected}; stored documents cannot be compared with new ones")
 
     session = detector.session(window=header["window"] if window is None else window,
                                hash_only=header["hash_only"] if hash_only is None else hash_only)

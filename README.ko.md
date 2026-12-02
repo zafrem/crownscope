@@ -42,7 +42,7 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 
 ## 신호
 
-명세의 신호 열 개를 모두 구현했습니다. 실행할 수 없는 신호는 평균에서 제외되고 이유를 밝히며, 0으로 치지 않습니다.
+명세의 신호 열한 개를 모두 구현했습니다. 실행할 수 없는 신호는 평균에서 제외되고 이유를 밝히며, 0으로 치지 않습니다.
 500자 미만의 글은 중복이나 반복된 구성이 발견되지 않으면 점수를 매기지 않습니다.
 
 | 신호 | 보는 것 | 필요한 것 | 상태 |
@@ -57,9 +57,16 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 | `burst` | 문장마다 달라지는 예측 가능성의 변동 | 언어 모델 | 구현됨, 아직 평가 전 |
 | `fast_detect` | 확률 곡률(Fast-DetectGPT 방식) | 언어 모델 | 구현됨, 아직 평가 전 |
 | `binoculars` | 관찰자/수행자 퍼플렉시티 비율 | 토크나이저가 같은 모델 두 개 | 구현됨, 아직 평가 전 |
+| `media` | 창 안의 다른 문서도 쓰는 이미지와 동영상 | 스트림, `meta.media`, Pillow(동영상은 ffmpeg) | 구현됨, 실제 게시물로는 아직 평가 전, 합성 영상으로만 측정함(포지 저장소의 `docs/media-evaluation.md`) |
 
-`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
+`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
 옵션에 모델을 지정하면 켜지며, 그렇지 않으면 아무것도 내려받거나 불러오지 않습니다.
+
+`media`는 모델이 필요 없습니다. 문서에 `meta["media"]`로 파일을 붙입니다(경로, 또는 직접 계산한 해시). `crownscope analyze`는
+`media` 열(경로를 `|`로 구분)이나 키를 읽고, 상대 경로는 `--media-root`로 지정합니다. 파일은 보관하지 않고 64비트 지문만 남깁니다.
+같은 사진이나 영상을 다시 쓰는 것을 찾을 뿐, 편집되었거나 AI가 만든 미디어를 가려내지는 않습니다. 잘라내기와 회전한
+복사본은 놓치고(좌우 반전한 복사본과 앞부분을 잘라낸 영상은 찾습니다), 스톡 사진이나 로고는 `lists.media_ignore`에 넣지 않으면 재사용으로 보입니다.
+설치: `pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"`.
 
 ## 번역
 

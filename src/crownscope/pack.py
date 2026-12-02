@@ -10,7 +10,7 @@ import yaml
 
 KNOWN_SIGNALS = {
     "pattern", "style", "near_dup", "structure", "embed_sim",
-    "ppl", "burst", "fast_detect", "binoculars", "novelty",
+    "ppl", "burst", "fast_detect", "binoculars", "novelty", "media",
 }
 REQUIRED_KEYS = ("name", "version", "domain", "min_length", "signals", "weights", "thresholds")
 
@@ -183,6 +183,41 @@ def _validate_novelty(o: dict | None, lists: dict) -> None:
             raise PackError("options.novelty.semantic.lsh needs tables >= 1 and bits >= 1")
 
 
+def _validate_media(data: dict) -> None:
+    o = data.get("options", {}).get("media")
+    if not o:
+        raise PackError("media is enabled but options.media is missing")
+    need = ("min_side", "min_bits", "max_distance", "max_items", "video", "matches", "max_confidence",
+            "reference_store_size", "evidence_cap")
+    if missing := [k for k in need if k not in o]:
+        raise PackError(f"options.media missing: {', '.join(missing)}")
+    if o["min_side"] < 1 or o["max_items"] < 1:
+        raise PackError("options.media.min_side and max_items must be at least 1")
+    if not 0 <= o["min_bits"] <= 64:
+        raise PackError("options.media.min_bits must be in [0, 64]")
+    if not isinstance(o.get("mirror", True), bool):
+        raise PackError("options.media.mirror must be true or false")
+    if not 0 <= o["max_distance"] <= 16:
+        raise PackError("options.media.max_distance must be in [0, 16] (a larger distance matches unrelated images)")
+    v = o["video"]
+    if missing := [k for k in ("interval_seconds", "scene_threshold", "max_frames", "min_shared_frames",
+                               "timeout_seconds", "ffmpeg") if k not in v]:
+        raise PackError(f"options.media.video missing: {', '.join(missing)}")
+    if v["interval_seconds"] <= 0 or v["max_frames"] < 1 or v["min_shared_frames"] < 1 or v["timeout_seconds"] <= 0:
+        raise PackError("options.media.video needs interval_seconds > 0, max_frames >= 1, min_shared_frames >= 1 "
+                        "and timeout_seconds > 0")
+    if not 0 <= v["scene_threshold"] < 1:
+        raise PackError("options.media.video.scene_threshold must be in [0, 1): 0 samples at a fixed interval")
+    if o["matches"]["lo"] == o["matches"]["hi"]:
+        raise PackError("options.media.matches: lo and hi must differ")
+    for h in data.get("lists", {}).get("media_ignore", []):
+        try:
+            if not 0 <= int(str(h), 16) < 1 << 64:
+                raise ValueError
+        except ValueError:
+            raise PackError(f"lists.media_ignore: {h!r} is not a 64-bit hex hash") from None
+
+
 def validate(data: dict) -> None:
     missing = [k for k in REQUIRED_KEYS if k not in data]
     if missing:
@@ -208,6 +243,8 @@ def validate(data: dict) -> None:
         _validate_fast_detect(data)
     if "binoculars" in data["signals"]:
         _validate_binoculars(data)
+    if "media" in data["signals"]:
+        _validate_media(data)
     if "novelty" in data["signals"]:
         _validate_novelty(data.get("options", {}).get("novelty"), data.get("lists", {}))
         opts = data.get("options", {})
