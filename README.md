@@ -3,7 +3,7 @@
 Ranks Korean blog posts and shopping reviews that look mass-produced with generative AI, and shows the evidence
 behind every score. It is a triage filter for human review, not an authorship detector: it never gives a verdict.
 
-🌐 [한국어 README](README.ko.md) · Showcase site (English, 한국어, 日本語, 简体中文, 繁體中文): <https://crownscope.codeforlife.dev> (not published yet)
+🌐 [한국어 README](README.ko.md) · Showcase site (English, 한국어, 日本語, 简体中文, 繁體中文): <https://crownscope.codeforlife.dev>
 
 ## Status
 
@@ -17,12 +17,12 @@ pip install "crownscope[model] @ git+https://github.com/zafrem/crownscope"   # +
 ```
 
 **Nothing has been evaluated on real labeled Korean bulk-abuse posts.** The weights, thresholds and reference values in the
-bundled packs (`blog`, `shopping`) are placeholders. Every figure on the showcase site comes from synthetic sets
-used to test the tooling. Small public-dataset checks so far: `ppl` on Qwen2.5 0.5B and 1.5B was a weak signal and reversed
+bundled packs (`blog`, `shopping`) are placeholders. The figures on the showcase site are mostly from
+synthetic sets used to test the tooling. Small public-dataset checks so far: `ppl` on Qwen2.5 0.5B and 1.5B was a weak signal and reversed
 direction on one set; on 1,500 short real Naver shopping reviews (`shopping` pack) there were 0 false positives (all under
 500 characters), and on 120 longer Korean texts (KLUE-MRC vs. standalone LLM news/personas) the unfitted `blog` pack reached
 ROC-AUC 0.68 (0.74 with `novelty`) while grading all documents `low`; and `media` was checked on synthetic clips plus 14 real
-photos and 8 real videos (0% false positives, strong photo recall, 25% trim recall on single-take videos without cuts).
+photos and 8 real videos (0% false positives, strong photo recall; only 2 of the 8 videos still matched after their start was trimmed).
 
 ## Use
 
@@ -66,13 +66,13 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 | `media` | images and videos that other documents in the window also use | a stream, `meta.media`, Pillow (video: ffmpeg) | built, not yet evaluated on real posts; measured on synthetic clips and a small real photo/video sample (`docs/media-evaluation.md` in the forge repo) |
 
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars` and `media` are disabled in the bundled packs. A pack enables one by
-listing it in `signals` and `weights` and naming the model(s) in its options; nothing is downloaded or loaded otherwise.
+listing it in `signals` and `weights` and naming any model it needs in its options; nothing is downloaded or loaded otherwise.
 
 `media` needs no model. Attach files to a document as `meta["media"]` (paths, or hashes you computed yourself); `crownscope analyze`
 reads a `media` column (paths separated by `|`) or key, with `--media-root` for relative paths. Only 64-bit fingerprints are
-kept, never the files. It finds reuse of the same photo or clip, not edited or AI-generated media: crops and rotations
-copies are missed (mirrored copies and trimmed videos are found), and a stock photo or logo looks like reuse unless it is listed in `lists.media_ignore`.
-Install with `pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"`.
+kept, never the files. It finds reuse of the same photo or clip, not edited or AI-generated media: cropped and rotated
+copies are missed. Resized, re-compressed and mirrored copies are found; a trimmed video is found mainly when it has scene cuts.
+Also, a stock photo or logo looks like reuse unless it is listed in `lists.media_ignore`.
 
 ## Translations
 
