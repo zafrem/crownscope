@@ -39,6 +39,10 @@ crownscope analyze reviews.csv --pack shopping --cumulative --report-by author
 # measure a pack on labeled files, removing one signal group at a time
 crownscope evaluate labeled.csv --pack shopping --cumulative --ablation
 
+# draw a stratified sample to label, then check the labeled sheet
+crownscope label sample posts.jsonl -o sheet.csv -n 300
+crownscope label check sheet.csv
+
 # also check each style feature: does it move on this set, and does it point the way the pack assumes?
 crownscope evaluate labeled.csv --pack blog --features
 

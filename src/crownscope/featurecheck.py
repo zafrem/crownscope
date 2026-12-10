@@ -12,7 +12,7 @@ wrong way, and nothing in the final score says so: it only adds weight to the av
 
 and `dead_weight`, the share of the style weight carried by features that are constant or never fire. A flag is a
 prompt to look at the ramp or the feature on this kind of text, not a verdict: with small groups an AUC is only good to
-about +-0.06 (see `min_class`), and genre can stand in for authorship.
+about +-0.07 at 30 per class (see `min_class`), and genre can stand in for authorship.
 """
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def feature_report(samples: list[tuple[str, bool]], pack, min_class: int = MIN_C
     return {"documents": len(values), "bulk": sum(p for _, p in values), "features": rows,
             "dead_weight": dead / total if total else 0.0,
             "note": f"flags are prompts, not verdicts: AUC needs {min_class}+ documents per class and is good to about "
-                    "+-0.06 at 30 per class; genre can stand in for authorship"}
+                    "+-0.07 (one standard error) at 30 per class; genre can stand in for authorship"}
 
 
 def summary_lines(report: dict) -> list[str]:

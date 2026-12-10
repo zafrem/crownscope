@@ -93,6 +93,25 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--seed", type=int, default=0)
     pack = sub.add_parser("pack", help="Pack tools").add_subparsers(dest="pack_command", required=True)
     pack.add_parser("validate", help="Check a pack file").add_argument("path")
+    lb = sub.add_parser("label", help="Prepare and check a labeled file for `evaluate` and `fit`").add_subparsers(
+        dest="label_command", required=True)
+    for name, text in (("sample", "Draw a stratified sample of unlabeled documents into a CSV sheet to label"),
+                       ("check", "Check a labeled file: label values, clusters, hard negatives, size and balance")):
+        p = lb.add_parser(name, help=text)
+        p.add_argument("input", help="CSV/TSV/JSONL, a directory of .txt files, or one .txt file")
+        p.add_argument("--input-format", choices=["auto", "csv", "tsv", "jsonl", "dir", "text"], default="auto")
+        p.add_argument("--text-column", default="text")
+        p.add_argument("--id-column", default="id")
+        p.add_argument("--encoding", default="utf-8-sig", help="input encoding (cp949 for Excel-saved Korean CSV)")
+        if name == "sample":
+            p.add_argument("-o", "--output", required=True, help="the sheet to write (CSV, opens in Excel)")
+            p.add_argument("-n", type=int, default=300, help="documents to draw (default 300)")
+            p.add_argument("--seed", type=int, default=1, help="same seed, same sample")
+        else:
+            p.add_argument("--label-column", default="label")
+            p.add_argument("--cluster-column", default="cluster")
+            p.add_argument("--hard-negative-column", default="hard_negative")
+            p.add_argument("--complete", action="store_true", help="also fail while any document is unlabeled")
     args = parser.parse_args(argv)
 
     if args.command == "pack":
@@ -112,5 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "evaluate":
         from .evaluate import run
         return run(args)
+    if args.command == "label":
+        from .labeling import run_check, run_sample
+        return run_sample(args) if args.label_command == "sample" else run_check(args)
     print(f"crownscope {args.command}: not implemented yet", file=sys.stderr)
     return 2
