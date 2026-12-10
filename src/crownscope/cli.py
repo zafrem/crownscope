@@ -55,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="how to treat the ambiguous 'templated' label in precision and recall")
     e.add_argument("--top-errors", type=int, default=10, help="false positives and false negatives to list")
     e.add_argument("--ablation", action="store_true", help="also measure each signal group by removing it")
+    e.add_argument("--features", action="store_true",
+                   help="also check each style feature: does it move on this set, and does it point the way the pack assumes")
     ec = e.add_argument_group("cumulative mode")
     ec.add_argument("--cumulative", action="store_true", help="score as one stream; adds cluster-level metrics")
     ec.add_argument("--window-count", type=int)

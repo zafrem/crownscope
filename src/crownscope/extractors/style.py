@@ -59,25 +59,7 @@ class _Style:
         if len(tokens) < 3:
             return unavailable(self.name, "too little text for style statistics")
 
-        measured: dict[str, tuple[float, list[Evidence]]] = {}
-        for feature, fn in (
-            ("sentence_repeat", self._sentence_repeat),
-            ("ngram_repeat", self._ngram_repeat),
-            ("lexical_diversity", self._lexical_diversity),
-            ("sentence_length_cv", self._sentence_length_cv),
-            ("opening_skew", self._opening_skew),
-            ("boilerplate", self._boilerplate),
-            ("formatting", self._formatting),
-            ("concreteness", self._concreteness),
-            ("ending_mix", self._ending_mix),
-            ("translationese", self._translationese),
-        ):
-            cfg = options["features"].get(feature)
-            if not cfg:
-                continue
-            out = fn(text, tokens, sentences, lists, options)
-            if out is not None:
-                measured[feature] = out
+        measured = self.measure(text, tokens, sentences, lists, options)
 
         if not measured:
             return unavailable(self.name, "no style feature could be measured")
@@ -95,6 +77,28 @@ class _Style:
                 evidence.extend(ev)
         confidence = options["max_confidence"] * min(1.0, len(text) / options["full_confidence_chars"])
         return Signal(self.name, score=score, confidence=confidence), evidence
+
+    def measure(self, text, tokens, sentences, lists, options) -> dict[str, tuple[float, list[Evidence]]]:
+        """Raw value and evidence of every feature the pack lists and that can be measured on this text."""
+        measured: dict[str, tuple[float, list[Evidence]]] = {}
+        for feature, fn in (
+            ("sentence_repeat", self._sentence_repeat),
+            ("ngram_repeat", self._ngram_repeat),
+            ("lexical_diversity", self._lexical_diversity),
+            ("sentence_length_cv", self._sentence_length_cv),
+            ("opening_skew", self._opening_skew),
+            ("boilerplate", self._boilerplate),
+            ("formatting", self._formatting),
+            ("concreteness", self._concreteness),
+            ("ending_mix", self._ending_mix),
+            ("translationese", self._translationese),
+        ):
+            if not options["features"].get(feature):
+                continue
+            out = fn(text, tokens, sentences, lists, options)
+            if out is not None:
+                measured[feature] = out
+        return measured
 
     # Each feature returns (value, evidence) or None when it cannot be measured.
 

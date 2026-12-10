@@ -346,6 +346,14 @@ def run(args) -> int:
         }
         if args.ablation:
             report["ablation"] = ablation(detector, docs, args, score)
+        if args.features:
+            from .featurecheck import feature_report, summary_lines
+            report["features"] = feature_report(
+                [(d["text"], r["positive"]) for d, r in zip(ordered, rows) if r["positive"] is not None], detector.pack)
+            if report["features"] is None:
+                print("warning: --features needs a pack that enables style; nothing to report", file=sys.stderr)
+            for line in (summary_lines(report["features"]) if report["features"] else []):
+                print(f"feature check: {line}", file=sys.stderr)
         write_report(args, report)
         return 0
     except (A.InputError, PackError, SessionFileError) as e:
@@ -370,6 +378,15 @@ def write_report(args, report: dict) -> None:
         return
     table = metrics_table(report)
     A._write_csv(args.output, list(table[0]), table)
+    if report.get("features"):
+        target = str(Path(args.output).with_suffix("")) + ".features.csv" if args.output else None
+        cols = ["feature", "weight", "direction", "measured", "median", "at_zero", "at_one", "auc", "flags"]
+        rows = [{**r, **{k: _f(r[k]) for k in ("measured", "median", "at_zero", "at_one", "auc")},
+                 "flags": " ".join(r["flags"])} for r in report["features"]["features"]]
+        if target:
+            A._write_csv(target, cols, rows)
+        else:
+            print("warning: feature table not written; give -o with --format csv", file=sys.stderr)
     target = args.errors_out or (str(Path(args.output).with_suffix("")) + ".errors.csv" if args.output else None)
     errors = errors_table(report["errors"])
     if target:

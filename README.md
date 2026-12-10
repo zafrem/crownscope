@@ -39,6 +39,9 @@ crownscope analyze reviews.csv --pack shopping --cumulative --report-by author
 # measure a pack on labeled files, removing one signal group at a time
 crownscope evaluate labeled.csv --pack shopping --cumulative --ablation
 
+# also check each style feature: does it move on this set, and does it point the way the pack assumes?
+crownscope evaluate labeled.csv --pack blog --features
+
 # learn weights and thresholds from labeled files, with cross-validation
 crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 ```

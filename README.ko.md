@@ -38,6 +38,9 @@ crownscope analyze reviews.csv --pack shopping --cumulative --report-by author
 # 라벨 파일로 팩 측정하기. 신호 그룹을 하나씩 빼며 확인합니다
 crownscope evaluate labeled.csv --pack shopping --cumulative --ablation
 
+# 문체(style) 특징도 하나씩 점검하기. 이 데이터에서 값이 움직이는지, 팩이 가정한 방향이 맞는지 봅니다
+crownscope evaluate labeled.csv --pack blog --features
+
 # 라벨 파일에서 가중치와 임계값 학습하기. 교차 검증 포함
 crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 ```
