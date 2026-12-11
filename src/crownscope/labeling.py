@@ -75,12 +75,38 @@ def run_sample(args) -> int:
 
 # ---------------------------------------------------------------- check
 
+def _confound_warnings(labeled: list[tuple[dict, str]], min_each: int = 3) -> list[str]:
+    """Warn when the genre column cannot separate authorship from genre: if bulk and human documents come from
+    different `domain` or `source` values, a high AUC may measure the genre, as it did on the Korean core set."""
+    out, any_field = [], False
+    for field in ("domain", "source"):
+        groups: dict[str, Counter] = defaultdict(Counter)
+        for d, label in labeled:
+            value = str(d["meta"].get(field) or "").strip()
+            if value:
+                groups[value][label] += 1
+        if not groups:
+            continue
+        any_field = True
+        total = sum(sum(c.values()) for c in groups.values())
+        shared = sum(sum(c.values()) for c in groups.values() if min(c["bulk"], c["human"]) >= min_each)
+        if shared < total / 2:
+            out.append(f"only {shared} of {total} documents sit in a {field} that holds both bulk and human "
+                       f"({min_each}+ each): authorship may be confounded with {field}, so an AUC may measure the "
+                       f"{field}")
+    if not any_field:
+        out.append("no domain or source recorded: cannot tell whether bulk and human documents come from the same "
+                   "genre, which inflated the scores on the public Korean set")
+    return out
+
+
 def check_labels(docs: list[dict], label_col: str, cluster_col: str, hard_col: str) -> dict:
     """Problems (errors stop `evaluate`; warnings say what the set cannot show) and counts for a labeled sheet."""
     errors, warnings = [], []
     by_label, by_band = Counter(), defaultdict(Counter)
     clusters: dict[str, list[dict]] = defaultdict(list)
     unlabeled = hard = no_time = 0
+    labeled: list[tuple[dict, str]] = []
     for d in docs:
         raw = d["extra"].get(label_col)
         label = str(raw).strip().lower() if raw is not None else ""
@@ -91,6 +117,7 @@ def check_labels(docs: list[dict], label_col: str, cluster_col: str, hard_col: s
             errors.append(f"{d['id']}: label {raw!r} is not one of {', '.join(LABELS)}")
             continue
         by_label[label] += 1
+        labeled.append((d, label))
         by_band[length_band(len(d["text"]))][label] += 1
         h = str(d["extra"].get(hard_col, "")).strip().lower()
         if h and h not in TRUE | FALSE:
@@ -133,6 +160,8 @@ def check_labels(docs: list[dict], label_col: str, cluster_col: str, hard_col: s
         warnings.append("no bulk clusters labeled: cluster-level recall (AC-1) cannot be measured")
     if clusters and no_time:
         warnings.append(f"{no_time} documents have no timestamp; arrival rate and window behaviour need one")
+    if pos and neg:
+        warnings.extend(_confound_warnings(labeled))
     return {"documents": len(docs), "labels": dict(by_label), "unlabeled": unlabeled, "hard_negatives": hard,
             "clusters": {k: len(v) for k, v in sorted(clusters.items())},
             "by_band": {k: dict(v) for k, v in by_band.items()}, "errors": errors, "warnings": warnings}

@@ -136,3 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_sample(args) if args.label_command == "sample" else run_check(args)
     print(f"crownscope {args.command}: not implemented yet", file=sys.stderr)
     return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
