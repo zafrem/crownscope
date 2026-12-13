@@ -19,7 +19,7 @@ from . import register, unavailable
 PHRASE_LISTS = {"businesses": "business", "promotional": "promotional", "disclosure": "disclosure"}
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=1024)
 def _rx(pattern: str, flags: int = 0) -> re.Pattern:
     return re.compile(pattern, flags)
 

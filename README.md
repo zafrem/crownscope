@@ -64,7 +64,7 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 
 | Signal | Looks at | Needs | State |
 | --- | --- | --- | --- |
-| `pattern` | links, phone numbers, promotional phrases, sponsorship disclosures | nothing | built |
+| `pattern` | links, contact details, promotional phrases, sponsorship disclosures ([what it matches](#advertising-patterns)) | nothing | built |
 | `style` | repetition, vocabulary variety, sentence rhythm, boilerplate, Korean sentence endings, translationese | nothing | built |
 | `near_dup` | near-identical documents in the window (MinHash and LSH) | a stream | built |
 | `structure` | repeated layout | a stream | built |
@@ -78,6 +78,20 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars` and `media` are disabled in the bundled packs. A pack enables one by
 listing it in `signals` and `weights` and naming any model it needs in its options; nothing is downloaded or loaded otherwise.
+
+## Advertising patterns
+
+The `pattern` signal is a set of rules in each pack, for Korean text:
+
+- **Links:** full and `www.` addresses, plus short and store links without `http` (`coupa.ng`, `smartstore.naver.com`, `bit.ly` and others).
+- **Contacts:** mobile, toll-free (`1588-1234`) and international numbers, email, messenger and social handles, bank accounts.
+- **Business:** business registration numbers and referral codes.
+- **Promotion:** phrases such as limited offers, time sales, "link in profile" and runs of five or more hashtags.
+- **Sponsorship:** disclosures such as affiliate programmes and products supplied for free.
+
+On human text the rules flagged 0.44% of 4,778 Naver shopping reviews with the `shopping` pack (0.38% with `blog`) and
+2 of 100 KLUE passages. That is a check for false alarms only; how much real advertising they catch has not been measured.
+Rules can be changed or added in a copy of a pack under `lists`.
 
 ## Images and videos
 

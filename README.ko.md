@@ -61,7 +61,7 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 
 | 신호 | 보는 것 | 필요한 것 | 상태 |
 | --- | --- | --- | --- |
-| `pattern` | 링크, 전화번호, 홍보 문구, 협찬 고지 | 없음 | 구현됨 |
+| `pattern` | 링크, 전화번호, 홍보 문구, 협찬 고지 ([검출 항목](#광고-패턴)) | 없음 | 구현됨 |
 | `style` | 반복, 어휘 다양성, 문장 리듬, 판에 박힌 문구, 한국어 문장 종결, 번역투 | 없음 | 구현됨 |
 | `near_dup` | 창 안의 거의 같은 문서(MinHash, LSH) | 스트림 | 구현됨 |
 | `structure` | 반복되는 구성 | 스트림 | 구현됨 |
@@ -75,6 +75,19 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
 옵션에 모델을 지정하면 켜지며, 그렇지 않으면 아무것도 내려받거나 불러오지 않습니다.
+
+## 광고 패턴
+
+`pattern` 신호는 팩마다 들어 있는 한국어용 규칙 모음입니다.
+
+- **링크:** 전체 주소와 `www.` 주소, `http` 없는 단축·스토어 링크(`coupa.ng`, `smartstore.naver.com`, `bit.ly` 등)
+- **연락처:** 휴대전화, 대표번호(`1588-1234`), 국제 전화번호, 이메일, 메신저·SNS 계정, 계좌번호
+- **사업 정보:** 사업자등록번호, 추천인 코드
+- **홍보:** 선착순·타임세일·"프로필 링크" 같은 문구, 해시태그 5개 이상 나열
+- **협찬:** 제휴 마케팅, 무상 제공 등의 표시 문구
+
+사람이 쓴 글에서는 네이버 쇼핑 리뷰 4,778건 중 `shopping` 팩 0.44%(`blog` 팩 0.38%), KLUE 지문 100건 중 2건에 반응했습니다.
+오탐만 점검한 것이며, 실제 광고를 얼마나 잡는지는 측정하지 않았습니다. 팩을 복사해 `lists`에서 규칙을 바꾸거나 추가할 수 있습니다.
 
 ## 이미지와 동영상
 
