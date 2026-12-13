@@ -45,16 +45,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
           cd "$RUNNER_TEMP"   # away from the checkout, so only the installed package can be imported
           venv/bin/crownscope --help > /dev/null
-          venv/bin/python - <<'EOF'
-          from crownscope import Detector
-
-          for pack in ("blog", "shopping"):
-              result = Detector(pack).analyze("오늘 다녀온 카페 후기입니다. 분위기가 좋았습니다. " * 30)
-              assert result.signals, pack
-              print(pack, result.grade)
-          EOF
-          printf 'id,text\n1,hello world\n' > posts.csv
-          venv/bin/crownscope analyze posts.csv --cumulative > /dev/null
+          venv/bin/python "$GITHUB_WORKSPACE/.github/scripts/smoke.py"
       - uses: actions/upload-artifact@v7
         with:
           name: dist

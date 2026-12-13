@@ -7,7 +7,17 @@ import sys
 from .pack import PackError, load_pack
 
 
+def _utf8_streams() -> None:
+    """Write UTF-8 whatever the operating system's default is, as file output already does. Without this, Windows
+    with a Western code page cannot print Korean IDs, evidence or messages to a pipe or a redirected file."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)  # absent when a caller has replaced the stream
+        if reconfigure:
+            reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_streams()
     parser = argparse.ArgumentParser(prog="crownscope")
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("analyze", help="Score documents from CSV, JSONL or a text directory, ranked")
