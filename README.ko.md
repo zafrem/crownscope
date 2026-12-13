@@ -7,7 +7,7 @@
 
 ## 현황
 
-초기 단계이며 **공개 배포 전**입니다. PyPI에 올라 있지 않고 라이선스도 아직 정하지 않았습니다. 소스에서 설치합니다.
+초기 단계이며 **공개 배포 전**입니다. PyPI에 올라 있지 않습니다. 라이선스는 Apache License 2.0입니다. 소스에서 설치합니다.
 
 ```
 pip install git+https://github.com/zafrem/crownscope             # 코어: PyYAML만 필요

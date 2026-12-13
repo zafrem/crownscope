@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,6 +7,8 @@ name = "crownscope"
 version = "0.0.1"
 description = "Flags text likely to be mass-produced with generative AI, with evidence, for human review (Korean blog and shopping content)"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["pyyaml>=6"]
 

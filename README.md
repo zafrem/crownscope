@@ -7,7 +7,7 @@ behind every score. It is a triage filter for human review, not an authorship de
 
 ## Status
 
-Early and **not released**: it is not on PyPI and no license has been chosen yet. Install from source:
+Early and **not released**: it is not on PyPI. Licensed under the Apache License 2.0. Install from source:
 
 ```
 pip install git+https://github.com/zafrem/crownscope             # core: PyYAML only
