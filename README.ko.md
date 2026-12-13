@@ -7,14 +7,17 @@
 
 ## 현황
 
-초기 단계이며 **공개 배포 전**입니다. PyPI에 올라 있지 않습니다. 라이선스는 Apache License 2.0입니다. 소스에서 설치합니다.
+초기 단계입니다. [PyPI](https://pypi.org/project/crownscope/)에 올라 있으며 라이선스는 Apache License 2.0입니다. Python 3.10 이상이
+필요하고 Linux, macOS, Windows에서 시험합니다.
 
 ```
-pip install git+https://github.com/zafrem/crownscope             # 코어: PyYAML만 필요
-pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"   # + 이미지·동영상 미디어 신호(동영상은 ffmpeg 필요)
-pip install "crownscope[embed] @ git+https://github.com/zafrem/crownscope"   # + 문장 임베딩
-pip install "crownscope[model] @ git+https://github.com/zafrem/crownscope"   # + 언어 모델 신호
+pip install crownscope             # 코어: PyYAML만 필요
+pip install "crownscope[media]"    # + 이미지·동영상 미디어 신호(동영상은 ffmpeg 필요)
+pip install "crownscope[embed]"    # + 문장 임베딩
+pip install "crownscope[model]"    # + 언어 모델 신호
 ```
+
+아직 배포하지 않은 저장소의 최신 상태를 설치하려면 `pip install git+https://github.com/zafrem/crownscope`를 씁니다.
 
 **라벨이 붙은 실제 한국어 대량 생성 게시물로는 아직 평가하지 않았습니다.** 기본 팩(`blog`, `shopping`)의 가중치, 임계값, 기준값은
 임시값입니다. 쇼케이스 사이트의 수치는 대부분 도구를 시험하려고 만든 합성 데이터에서 나온 것입니다. 공개 데이터로 한 소규모 점검에서는

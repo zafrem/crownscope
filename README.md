@@ -1,21 +1,24 @@
 # crownscope
 
 Ranks Korean blog posts and shopping reviews that look mass-produced with generative AI, and shows the evidence
-behind every score. It can also find the same image or video reused across posts ([Images and videos](#images-and-videos)).
+behind every score. It can also find the same image or video reused across posts ([Images and videos](https://github.com/zafrem/crownscope#images-and-videos)).
 It is a triage filter for human review, not an authorship detector: it never gives a verdict.
 
-🌐 [한국어 README](README.ko.md) · Showcase site (English, 한국어, 日本語, 简体中文, 繁體中文): <https://crownscope.codeforlife.dev>
+🌐 [한국어 README](https://github.com/zafrem/crownscope/blob/main/README.ko.md) · Showcase site (English, 한국어, 日本語, 简体中文, 繁體中文): <https://crownscope.codeforlife.dev>
 
 ## Status
 
-Early and **not released**: it is not on PyPI. Licensed under the Apache License 2.0. Install from source:
+Early. It is on [PyPI](https://pypi.org/project/crownscope/), licensed under the Apache License 2.0. It needs Python 3.10 or later
+and is tested on Linux, macOS and Windows.
 
 ```
-pip install git+https://github.com/zafrem/crownscope             # core: PyYAML only
-pip install "crownscope[media] @ git+https://github.com/zafrem/crownscope"   # + image/video media signal (video also needs ffmpeg)
-pip install "crownscope[embed] @ git+https://github.com/zafrem/crownscope"   # + sentence embeddings
-pip install "crownscope[model] @ git+https://github.com/zafrem/crownscope"   # + language-model signals
+pip install crownscope             # core: PyYAML only
+pip install "crownscope[media]"    # + image/video media signal (video also needs ffmpeg)
+pip install "crownscope[embed]"    # + sentence embeddings
+pip install "crownscope[model]"    # + language-model signals
 ```
+
+To install the unreleased state of the repository: `pip install git+https://github.com/zafrem/crownscope`.
 
 **Nothing has been evaluated on real labeled Korean bulk-abuse posts.** The weights, thresholds and reference values in the
 bundled packs (`blog`, `shopping`) are placeholders. The figures on the showcase site are mostly from
