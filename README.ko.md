@@ -1,6 +1,6 @@
 # crownscope
 
-생성형 AI로 대량 생산된 것처럼 보이는 한국어 블로그 글과 쇼핑 리뷰의 순위를 매기고, 모든 점수의 근거를 보여 줍니다.
+생성형 AI로 대량 생산된 것처럼 보이는 한국어 블로그 글과 쇼핑 리뷰의 순위를 매기고, 모든 점수의 근거를 보여 줍니다. 여러 게시물에 재사용된 같은 이미지나 동영상도 찾습니다([이미지와 동영상](#이미지와-동영상)).
 사람이 검토할 항목을 고르는 선별 도구이며, 저자 판별기가 아닙니다. 판정을 내리지 않습니다.
 
 🌐 [English README](README.md) · 쇼케이스 사이트(English, 한국어, 日本語, 简体中文, 繁體中文): <https://crownscope.codeforlife.dev>
@@ -73,10 +73,54 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
 옵션에 모델을 지정하면 켜지며, 그렇지 않으면 아무것도 내려받거나 불러오지 않습니다.
 
-`media`는 모델이 필요 없습니다. 문서에 `meta["media"]`로 파일을 붙입니다(경로, 또는 직접 계산한 해시). `crownscope analyze`는
-`media` 열(경로를 `|`로 구분)이나 키를 읽고, 상대 경로는 `--media-root`로 지정합니다. 파일은 보관하지 않고 64비트 지문만 남깁니다.
-같은 사진이나 영상을 다시 쓰는 것을 찾을 뿐, 편집되었거나 AI가 만든 미디어를 가려내지는 않습니다. 잘라내기와 회전한
-복사본은 놓치고(크기 조정·재압축·좌우 반전한 복사본은 찾고, 앞부분을 잘라낸 영상은 주로 장면 전환이 있을 때 찾습니다), 스톡 사진이나 로고는 `lists.media_ignore`에 넣지 않으면 재사용으로 보입니다.
+## 이미지와 동영상
+
+`media` 신호는 글을 매번 다시 써도 **여러 게시물에 재사용된 같은 사진이나 영상**을 찾습니다. 이미지나 동영상이 AI로
+만들어졌는지는 **판별하지 않습니다**.
+
+1. 이미지와, 동영상에서 뽑은 프레임(첫 프레임, 장면 전환, 최소 8초에 하나)마다 64비트 지문을 만듭니다. 지문만 남기고
+   파일은 보관하지 않습니다.
+2. 6비트 이내로 다른 지문은 일치로 보며, 좌우 반전한 복사본도 포함합니다. 동영상은 일치하는 프레임이 2개 있어야 합니다.
+3. 창 안에서 같은 미디어를 쓰는 다른 게시물이 많을수록 점수가 오릅니다. 하나면 0.33, 둘이면 0.67, 셋 이상이면 1.00이며,
+   근거에 해당 게시물이 나옵니다.
+
+모델은 필요 없지만 기본 팩에서는 꺼져 있습니다. 이미지는 `media` 추가 설치(Pillow), 동영상은 ffmpeg도 필요합니다.
+
+```python
+# make_pack.py: 기본 blog 팩을 복사해 media 신호를 켭니다
+from importlib import resources
+import yaml
+
+pack = yaml.safe_load(resources.files("crownscope.packs").joinpath("blog.yml").read_text(encoding="utf-8"))
+pack["signals"].append("media")
+for band in pack["weights"].values():
+    band["media"] = 0.3  # 학습하지 않은 임시 가중치
+with open("blog-media.yml", "w", encoding="utf-8") as f:
+    yaml.safe_dump(pack, f, allow_unicode=True, sort_keys=False)
+```
+
+```
+python make_pack.py
+# posts.csv의 열은 id,text,media이며, 한 칸에 여러 파일은 |로 구분합니다
+crownscope analyze posts.csv --pack blog-media.yml --cumulative --media-root photos
+```
+
+파이썬에서는 세션에 추가하는 문서에 `meta["media"]`로 파일(경로, 또는 직접 계산한 해시)을 붙입니다.
+
+기본 설정으로 공개 사진 14장과 공개 동영상 8편에서 측정한 결과이며, 실제 게시물 평가가 아닙니다.
+
+| 변형한 복사본 | 이미지 탐지 | 동영상 탐지 |
+| --- | ---: | ---: |
+| 크기 조정·재압축·재인코딩 | 100% | 88% |
+| 좌우 반전 | 93% | 75% |
+| 밝게 | 86% | 시험 안 함 |
+| 모서리 워터마크 | 100% | 시험 안 함 |
+| 앞부분 잘라내기 | 시험 안 함 | 25% |
+| 85%로 자르기 | 7% | 0% |
+| 5도 회전 | 14% | 시험 안 함 |
+
+무관한 파일끼리 일치한 경우는 없었습니다. 자르거나 회전한 복사본은 대부분 놓치며, 앞부분을 잘라낸 영상은 주로 장면
+전환이 있을 때 찾습니다. 스톡 사진이나 로고는 `lists.media_ignore`에 넣지 않으면 재사용으로 보입니다.
 
 ## 번역
 

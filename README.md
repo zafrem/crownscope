@@ -1,7 +1,8 @@
 # crownscope
 
 Ranks Korean blog posts and shopping reviews that look mass-produced with generative AI, and shows the evidence
-behind every score. It is a triage filter for human review, not an authorship detector: it never gives a verdict.
+behind every score. It can also find the same image or video reused across posts ([Images and videos](#images-and-videos)).
+It is a triage filter for human review, not an authorship detector: it never gives a verdict.
 
 🌐 [한국어 README](README.ko.md) · Showcase site (English, 한국어, 日本語, 简体中文, 繁體中文): <https://crownscope.codeforlife.dev>
 
@@ -75,11 +76,54 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 `embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars` and `media` are disabled in the bundled packs. A pack enables one by
 listing it in `signals` and `weights` and naming any model it needs in its options; nothing is downloaded or loaded otherwise.
 
-`media` needs no model. Attach files to a document as `meta["media"]` (paths, or hashes you computed yourself); `crownscope analyze`
-reads a `media` column (paths separated by `|`) or key, with `--media-root` for relative paths. Only 64-bit fingerprints are
-kept, never the files. It finds reuse of the same photo or clip, not edited or AI-generated media: cropped and rotated
-copies are missed. Resized, re-compressed and mirrored copies are found; a trimmed video is found mainly when it has scene cuts.
-Also, a stock photo or logo looks like reuse unless it is listed in `lists.media_ignore`.
+## Images and videos
+
+The `media` signal finds the **same photo or clip reused across posts**, even when the words are rewritten each time.
+It does **not** tell whether an image or video was made by AI.
+
+1. Each image, and each sampled video frame (first frame, scene cuts, at least one every 8 seconds), becomes a 64-bit
+   fingerprint. Only fingerprints are kept, never the files.
+2. Fingerprints within 6 bits of each other match, including mirrored copies. Two videos need 2 matching frames.
+3. A post's score rises with the number of other posts in the window using the same media: one gives 0.33, two 0.67,
+   three or more 1.00. The evidence lists those posts.
+
+It needs no model, but it is off in the bundled packs. Images need the `media` extra (Pillow); videos also need ffmpeg.
+
+```python
+# make_pack.py: copy the bundled blog pack and switch the media signal on
+from importlib import resources
+import yaml
+
+pack = yaml.safe_load(resources.files("crownscope.packs").joinpath("blog.yml").read_text(encoding="utf-8"))
+pack["signals"].append("media")
+for band in pack["weights"].values():
+    band["media"] = 0.3  # a placeholder weight, not a fitted one
+with open("blog-media.yml", "w", encoding="utf-8") as f:
+    yaml.safe_dump(pack, f, allow_unicode=True, sort_keys=False)
+```
+
+```
+python make_pack.py
+# posts.csv has the columns id,text,media; separate several files in one cell with |
+crownscope analyze posts.csv --pack blog-media.yml --cumulative --media-root photos
+```
+
+In Python, attach files as `meta["media"]` (paths, or hashes you computed yourself) on documents added to a session.
+
+Measured at the default settings on 14 public photos and 8 public videos, not on real posts:
+
+| Altered copy | Images found | Videos found |
+| --- | ---: | ---: |
+| resized, re-compressed or re-encoded | 100% | 88% |
+| mirrored | 93% | 75% |
+| brightened | 86% | not tested |
+| corner watermark | 100% | not tested |
+| start trimmed | not tested | 25% |
+| cropped to 85% | 7% | 0% |
+| rotated 5 degrees | 14% | not tested |
+
+No unrelated files matched. Cropped and rotated copies are mostly missed, and a trimmed video is found mainly when it
+has scene cuts. A stock photo or logo looks like reuse unless it is listed in `lists.media_ignore`.
 
 ## Translations
 
