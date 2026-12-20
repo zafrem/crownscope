@@ -148,3 +148,7 @@ The Korean README and the Japanese and Chinese text on the showcase site were wr
 not been reviewed by native speakers.
 
 Labeled data, tests and the specification live in the private `crownscope-forge` repository.
+
+---
+
+References: [codeforlife.dev](https://codeforlife.dev/) · [About](https://codeforlife.dev/about/) · [privyscope notes (EN)](https://codeforlife.dev/ner-based-pii-openai-privacy-filter-analysis/) ([KO](https://codeforlife.dev/ner-%ea%b0%9c%ec%9d%b8%ec%a0%95%eb%b3%b4-%eb%b9%84%ec%8b%9d%eb%b3%84%ed%99%94-%ea%b8%b0%ec%88%a0-openai-privacy-filter-privyscope/))

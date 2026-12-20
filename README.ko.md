@@ -143,3 +143,7 @@ crownscope analyze posts.csv --pack blog-media.yml --cumulative --media-root pho
 이 한국어 README와 쇼케이스 사이트의 일본어·중국어 문장은 AI 어시스턴트가 썼으며 원어민 검수를 거치지 않았습니다.
 
 라벨 데이터, 테스트, 명세는 비공개 저장소 `crownscope-forge`에 있습니다.
+
+---
+
+참고: [codeforlife.dev](https://codeforlife.dev/) · [소개](https://codeforlife.dev/about/) · [privyscope 글 (KO)](https://codeforlife.dev/ner-%ea%b0%9c%ec%9d%b8%ec%a0%95%eb%b3%b4-%eb%b9%84%ec%8b%9d%eb%b3%84%ed%99%94-%ea%b8%b0%ec%88%a0-openai-privacy-filter-privyscope/) ([EN](https://codeforlife.dev/ner-based-pii-openai-privacy-filter-analysis/))
