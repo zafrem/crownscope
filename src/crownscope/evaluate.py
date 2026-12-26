@@ -36,7 +36,7 @@ BANDS = (("lt_500", "under 500 characters"), ("500_1000", "500 to 1,000"), ("gt_
 GROUPS = {
     "pattern": ("pattern",),
     "style": ("style",),
-    "relational": ("near_dup", "structure", "embed_sim", "novelty"),
+    "relational": ("near_dup", "structure", "embed_sim", "novelty", "media", "cadence"),
     "model": ("ppl", "burst", "fast_detect", "binoculars"),
 }
 # Initial acceptance targets from SRS 7.2; placeholders until a baseline is measured.

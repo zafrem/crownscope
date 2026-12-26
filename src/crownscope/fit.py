@@ -210,7 +210,9 @@ def collect(docs, results, pack, templated_as) -> list[dict]:
         chars = r.length.get("chars", 0)
         rows.append({
             "id": d["id"], "positive": pos, "chars": chars, "band": _band(chars),
+            "text": d["text"],
             "signals": {s.name: s.score for s in r.signals if s.status == "ok" and s.name in pack.signals},
+            "confidences": {s.name: s.confidence for s in r.signals if s.status == "ok" and s.name in pack.signals},
             "group": d.get("cluster_label") or d["meta"].get("author") or d["id"],
             "label": d["label"], "hard": d["hard"],
         })
@@ -247,8 +249,108 @@ class Options(SimpleNamespace):
     pass
 
 
+def _quantile(vals: list[float], q: float) -> float:
+    s = sorted(vals)
+    idx = min(len(s) - 1, max(0, int(round(q * (len(s) - 1)))))
+    return s[idx]
+
+
+def fit_style_options(rows: list[dict], data: dict, min_sep: float = 0.05) -> tuple[dict, dict]:
+    """Calibrate `options.style.features` (lo, hi, weight) from training texts.
+
+    Each feature's raw values are measured on `rows`. Features with |AUC - 0.5| < `min_sep` (dead, constant,
+    or indistinguishable) get weight 0.0; informative features get ramps placed between the human and bulk
+    quantiles in the empirical direction, weighted proportionally to |AUC - 0.5|.
+    """
+    import copy
+    from .extractors import style as st
+    from .normalize import normalize
+
+    style_opt = copy.deepcopy(data.get("options", {}).get("style") or {})
+    if not style_opt or "features" not in style_opt:
+        return data, {}
+
+    ext = st._Style()
+    raw_vals: dict[str, dict[bool, list[float]]] = {f: {True: [], False: []} for f in style_opt["features"]}
+    for r in rows:
+        text = normalize(r.get("text") or "")
+        toks = st.WORD.findall(text)
+        sents = st._sentences(text)
+        if len(toks) < 3:
+            continue
+        m = ext.measure(text, toks, sents, data.get("lists", {}), style_opt)
+        for f, (v, _) in m.items():
+            raw_vals[f][bool(r["positive"])].append(v)
+
+    fitted_info = {}
+    for f, cfg in style_opt["features"].items():
+        pos, neg = raw_vals[f][True], raw_vals[f][False]
+        if len(pos) < 5 or len(neg) < 5:
+            cfg["weight"] = 0.0
+            fitted_info[f] = {"status": "skipped", "reason": "too few values"}
+            continue
+        auc = E.roc_auc(pos, neg)
+        sep = abs(auc - 0.5) if auc is not None else 0.0
+        if sep < min_sep:
+            cfg["weight"] = 0.0
+            fitted_info[f] = {"status": "pruned", "raw_auc": round(auc, 3)}
+            continue
+        if auc >= 0.5:  # higher values are bulk
+            lo, hi = _quantile(neg, 0.25), _quantile(pos, 0.90)
+            if hi <= lo:
+                lo, hi = min(neg), max(pos)
+        else:  # lower values are bulk
+            lo, hi = _quantile(neg, 0.75), _quantile(pos, 0.10)
+            if hi >= lo:
+                lo, hi = max(neg), min(pos)
+        if lo == hi:
+            cfg["weight"] = 0.0
+            fitted_info[f] = {"status": "pruned", "raw_auc": round(auc, 3)}
+            continue
+        cfg["lo"] = round(float(lo), 4)
+        cfg["hi"] = round(float(hi), 4)
+        cfg["weight"] = round(2.0 * sep, 4)
+        fitted_info[f] = {"status": "fitted", "raw_auc": round(auc, 3), "lo": cfg["lo"], "hi": cfg["hi"], "weight": cfg["weight"]}
+
+    # Guard against pruning every single feature
+    if all(cfg["weight"] == 0.0 for cfg in style_opt["features"].values()):
+        return data, fitted_info
+
+    new_opts = {**data.get("options", {}), "style": style_opt}
+    return {**data, "options": new_opts}, fitted_info
+
+
+def rescore_style(rows: list[dict], data: dict) -> list[dict]:
+    """Recompute only the `style` signal score and confidence for `rows` under `data`'s style options."""
+    from .extractors import style as st
+    from .normalize import normalize
+
+    ext = st._Style()
+    style_opt = data.get("options", {}).get("style", {})
+    lists = data.get("lists", {})
+    out = []
+    for r in rows:
+        text = normalize(r.get("text") or "")
+        sig, _ = ext.run(text, lists, style_opt)
+        sigs = dict(r["signals"])
+        confs = dict(r.get("confidences") or {})
+        if sig.status == "ok":
+            sigs["style"] = sig.score
+            confs["style"] = sig.confidence
+        else:
+            sigs.pop("style", None)
+            confs.pop("style", None)
+        out.append({**r, "signals": sigs, "confidences": confs})
+    return out
+
+
 def fit_pack_data(rows, data: dict, opt) -> tuple[dict, dict]:
     """Return (new pack data, details) fitted on `rows`. `data` is the validated pack YAML."""
+    style_detail = {}
+    if getattr(opt, "fit_style", False) and "style" in data["signals"] and all("text" in r for r in rows):
+        data, style_detail = fit_style_options(rows, data)
+        rows = rescore_style(rows, data)
+
     names_all = list(data["signals"])
     avail = {n: sum(n in r["signals"] for r in rows) / len(rows) for n in names_all}
     fitted = [n for n in names_all if avail[n] >= opt.min_availability]
@@ -296,7 +398,8 @@ def fit_pack_data(rows, data: dict, opt) -> tuple[dict, dict]:
     if th["medium"] is not None:
         new["thresholds"] = {"medium": round(th["medium"], 4), "high": round(th["high"], 4)}
         validate(new)
-    return new, {"fitted": fitted, "kept": kept, "source": source, "loss": loss, "threshold_notes": th["notes"]}
+    return new, {"fitted": fitted, "kept": kept, "source": source, "loss": loss,
+                 "threshold_notes": th["notes"], "style": style_detail}
 
 
 def load_pack_dict(data: dict):
@@ -345,7 +448,8 @@ def cross_validate(rows, data, opt) -> dict:
         if min(sum(r["positive"] for r in train), sum(not r["positive"] for r in train)) < 3:
             return {"skipped": "a training split would have fewer than 3 documents of one class"}
         fitted_data, _ = fit_pack_data(train, data, opt)
-        held_new += deployed(test, load_pack_dict(fitted_data))
+        test_eval = rescore_style(test, fitted_data) if getattr(opt, "fit_style", False) and all("text" in r for r in test) else test
+        held_new += deployed(test_eval, load_pack_dict(fitted_data))
         held_old += deployed(test, base)
     return {"folds": k, "after": _summary_of(held_new), "before": _summary_of(held_old)}
 
@@ -403,7 +507,8 @@ def run(args) -> int:
 
         opt = Options(l2=args.l2, iterations=args.iterations, min_weight=args.min_weight, bands=not args.no_bands,
                       min_band_class=args.min_band_class, min_availability=0.5, folds=args.folds, seed=args.seed,
-                      target_precision=args.target_precision, max_fpr=args.max_fpr)
+                      target_precision=args.target_precision, max_fpr=args.max_fpr,
+                      fit_style=getattr(args, "fit_style", False))
         new, detail = fit_pack_data(rows, data, opt)
         cv = cross_validate(rows, data, opt)
 
@@ -433,14 +538,16 @@ def run(args) -> int:
         out.write_text(header + yaml.safe_dump(new, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
         load_pack(out)  # the file we wrote must load
 
+        after_rows = rescore_style(rows, new) if opt.fit_style else rows
         report = {
             "output": str(out), "pack": {"name": new["name"], "from_version": str(data["version"]), "to_version": new["version"]},
             "mode": new["fit"]["mode"], "documents": len(rows), "positives": npos, "negatives": nneg,
             "signals": {"fitted": detail["fitted"], "kept": detail["kept"]},
+            "style_features": detail.get("style", {}),
             "weights": {"before": data["weights"], "after": new["weights"], "fit_from": detail["source"]},
             "thresholds": {"before": data["thresholds"], "after": new["thresholds"]},
             "metrics_on_labeled_data": {"before": summarize(rows, detector.pack),
-                                        "after": summarize(rows, load_pack(out))},
+                                        "after": summarize(after_rows, load_pack(out))},
             "cross_validation": cv, "warnings": warnings,
         }
         f = A._open_out(args.report, False)

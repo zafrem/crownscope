@@ -17,10 +17,12 @@ from . import ramp, register, unavailable
 
 WORD = re.compile(r"\w+")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|(?<=[。！？])(?![」』）)”’\"'])\s*|\n+")
-HEADING = re.compile(r"^(?:#{1,6}\s|\*\*[^*]+\*\*$|[■▶●◆]\s)")
+HEADING = re.compile(r"^(?:#{1,6}\s|\*\*[^*]+\*\*$|[■▶●◆]\s|\d+\.\s|\[[^\]]{2,30}\]$)")
 
 
 def _shape(sentence: str, n: int, tail: bool = False) -> str:
+    if n <= 0:
+        return ""
     words = [re.sub(r"\d", "0", w.lower()) for w in WORD.findall(sentence)]
     return " ".join(words[-n:] if tail else words[:n])
 

@@ -99,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--min-class", type=int, default=10, help="labeled documents needed in each class")
     f.add_argument("--min-band-class", type=int, default=10, help="per class, to fit a length band on its own")
     f.add_argument("--no-bands", action="store_true", help="use one global fit for every length band")
+    f.add_argument("--fit-style", action="store_true",
+                   help="also calibrate options.style.features ramps (lo/hi) and weights from the labeled texts")
     f.add_argument("--folds", type=int, default=5, help="cross-validation folds (0 disables); groups stay together")
     f.add_argument("--seed", type=int, default=0)
     pack = sub.add_parser("pack", help="Pack tools").add_subparsers(dest="pack_command", required=True)

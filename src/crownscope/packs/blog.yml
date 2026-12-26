@@ -1,4 +1,5 @@
 # Starter pack. Every number and list below is a placeholder to be fitted on labeled data (SRS phase 2).
+# cadence is disabled too: add it to `signals` and to each band of `weights`, and give each document meta.author and timestamp.
 # media is disabled too: add it to `signals` and to each band of `weights`, and give each document meta.media.
 # embed_sim and novelty are disabled: to use one, add it to `signals` and to each band of `weights`.
 # embed_sim also needs a model name in options.embed_sim.model.name (a sentence-transformers model, or a local directory
@@ -137,6 +138,16 @@ options:
       hi: 3
     max_confidence: 0.9
     reference_store_size: 20  # documents with media the window needs before "no reuse" counts fully
+    evidence_cap: 5
+  cadence:
+    # author publishing burst rate in the window (needs meta.author and timestamps)
+    min_docs: 3
+    min_span_hours: 0.05
+    rate:  # posts per hour
+      lo: 2.0
+      hi: 10.0
+    max_confidence: 0.85
+    reference_store_size: 50
     evidence_cap: 5
   embed_sim:
     model:

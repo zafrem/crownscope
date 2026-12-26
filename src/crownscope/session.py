@@ -6,7 +6,7 @@ fingerprints. The document text itself is never kept.
 from __future__ import annotations
 
 from . import extractors
-from .extractors import Context, embed_sim, media, near_dup, novelty, structure
+from .extractors import Context, cadence, embed_sim, media, near_dup, novelty, structure
 from .baseline import build_baseline
 from .embedding import pack_vector
 from .normalize import normalize
@@ -75,7 +75,7 @@ class Session:
         ts = self.store.now(meta)
         self.store.expire(ts)
 
-        ctx = Context(store=self.store, doc_id=doc_id, meta=meta, embedder=self.detector.embedder,
+        ctx = Context(store=self.store, doc_id=doc_id, ts=ts, meta=meta, embedder=self.detector.embedder,
                       embedder_error=self.detector.embedder_error, language_model=self.detector.language_model,
                       language_model_error=self.detector.language_model_error, performer=self.detector.performer,
                       performer_error=self.detector.performer_error)
@@ -104,6 +104,11 @@ class Session:
             shared = media.find_matches(ctx, items) if items else []
         else:
             items, shared = (), []
+        cd = opts.get("cadence", {})
+        if "cadence" in self.detector.pack.signals and cd and meta.get("author"):
+            cad_peers, cad_count, cad_rate = cadence.get_state(ctx, cd)
+        else:
+            cad_peers, cad_count, cad_rate = [], 0, 0.0
         entry = Entry(
             doc_id=doc_id, ts=ts, minhash=minhash, structure=sfp,
             author=meta.get("author"), source=meta.get("source"), product=meta.get("product"),
@@ -120,6 +125,7 @@ class Session:
             sentence_vectors=b"".join(scan.vectors) if scan and scan.vectors else None,
             sentence_dim=len(scan.vectors[0]) if scan and scan.vectors else 0,
             media=items, media_matches=len(shared),
+            cadence_count=cad_count, cadence_rate=cad_rate,
         )
         if vec is not None:
             result.models["embed_sim"] = {"name": ctx.embedder.name, "dim": ctx.embedder.dim}
@@ -130,7 +136,8 @@ class Session:
         if entry.doc_id in self.store and entry.cluster is not None:
             result.cluster = self.store.cluster_stats(entry.cluster, self.detector.pack.cluster.get("min_span_hours"))
         # Earlier documents this one confirms as duplicates may now deserve a higher grade (FR-5.6).
-        result.regraded = regrade_members(self.detector, self.store, doc_id, matches, repeats, semantic, scan, shared)
+        result.regraded = regrade_members(self.detector, self.store, doc_id, matches, repeats, semantic, scan, shared,
+                                          (cad_peers, cad_count, cad_rate))
         return result
 
     def record(self, doc_id: str) -> dict | None:

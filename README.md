@@ -51,7 +51,8 @@ crownscope label check sheet.csv
 crownscope evaluate labeled.csv --pack blog --features
 
 # learn weights and thresholds from labeled files, with cross-validation
-crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
+# add --fit-style to also calibrate style feature ramps (lo/hi) and weights inside each fold
+crownscope fit labeled.csv --pack shopping --cumulative --fit-style -o shopping-fitted.yml
 ```
 
 Output holds IDs, metadata, scores, signals and evidence, never the document text. Korean CSV saved in Excel can be
@@ -69,14 +70,15 @@ it is never counted as zero. Text under 500 characters gets no score unless a du
 | `near_dup` | near-identical documents in the window (MinHash and LSH) | a stream | built |
 | `structure` | repeated layout | a stream | built |
 | `novelty` | borrowed content, missing facts, optionally paraphrases | a stream, model optional | built |
-| `embed_sim` | paraphrased copies, by meaning | a stream, an embedding model | built, not run with a real model |
+| `embed_sim` | paraphrased copies, by meaning | a stream, an embedding model (`sentence-transformers`, `ollama`, or `gemini`) | built |
 | `ppl` | how predictable the text is to a language model | a language model | built, weak on a first Korean test |
 | `burst` | sentence-to-sentence variation in predictability | a language model | built, not yet evaluated |
 | `fast_detect` | probability curvature (Fast-DetectGPT style) | a language model | built, not yet evaluated |
 | `binoculars` | observer/performer perplexity ratio | two models, one tokenizer | built, not yet evaluated |
 | `media` | images and videos that other documents in the window also use | a stream, `meta.media`, Pillow (video: ffmpeg) | built, not yet evaluated on real posts; measured on synthetic clips and a small real photo/video sample (`docs/media-evaluation.md` in the forge repo) |
+| `cadence` | author publishing burst rate in the window | a stream, `meta.author`, timestamps | built (model-free) |
 
-`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars` and `media` are disabled in the bundled packs. A pack enables one by
+`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media` and `cadence` are disabled in the bundled packs. A pack enables one by
 listing it in `signals` and `weights` and naming any model it needs in its options; nothing is downloaded or loaded otherwise.
 
 ## Advertising patterns

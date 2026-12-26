@@ -10,7 +10,7 @@ import yaml
 
 KNOWN_SIGNALS = {
     "pattern", "style", "near_dup", "structure", "embed_sim",
-    "ppl", "burst", "fast_detect", "binoculars", "novelty", "media",
+    "ppl", "burst", "fast_detect", "binoculars", "novelty", "media", "cadence",
 }
 REQUIRED_KEYS = ("name", "version", "domain", "min_length", "signals", "weights", "thresholds")
 
@@ -218,6 +218,18 @@ def _validate_media(data: dict) -> None:
             raise PackError(f"lists.media_ignore: {h!r} is not a 64-bit hex hash") from None
 
 
+def _validate_cadence(o: dict | None) -> None:
+    if not o:
+        raise PackError("cadence is enabled but options.cadence is missing")
+    need = ("min_docs", "min_span_hours", "rate", "max_confidence", "reference_store_size", "evidence_cap")
+    if missing := [k for k in need if k not in o]:
+        raise PackError(f"options.cadence missing: {', '.join(missing)}")
+    if o["min_docs"] < 2 or o["min_span_hours"] <= 0:
+        raise PackError("options.cadence needs min_docs >= 2 and min_span_hours > 0")
+    if o["rate"]["lo"] == o["rate"]["hi"]:
+        raise PackError("options.cadence.rate: lo and hi must differ")
+
+
 def validate(data: dict) -> None:
     missing = [k for k in REQUIRED_KEYS if k not in data]
     if missing:
@@ -245,6 +257,8 @@ def validate(data: dict) -> None:
         _validate_binoculars(data)
     if "media" in data["signals"]:
         _validate_media(data)
+    if "cadence" in data["signals"]:
+        _validate_cadence(data.get("options", {}).get("cadence"))
     if "novelty" in data["signals"]:
         _validate_novelty(data.get("options", {}).get("novelty"), data.get("lists", {}))
         opts = data.get("options", {})

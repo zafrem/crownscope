@@ -104,19 +104,91 @@ class SentenceTransformerEmbedder:
                                  show_progress_bar=False).tolist()
 
 
+class OllamaEmbedder:
+    """Local Ollama embedding provider (`/api/embed`, stdlib only: no torch or sentence-transformers needed)."""
+
+    def __init__(self, name: str, host: str = "http://127.0.0.1:11434", timeout: float = 30.0):
+        self.name = name
+        self.host = host.rstrip("/")
+        self.timeout = timeout
+        probe = self.embed(["probe"])
+        self.dim = len(probe[0])
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        import json
+        import urllib.request
+        req = urllib.request.Request(
+            f"{self.host}/api/embed",
+            data=json.dumps({"model": self.name, "input": list(texts)}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return [normalize(v) for v in data["embeddings"]]
+
+
+class GeminiEmbedder:
+    """Gemini REST embedding provider (`batchEmbedContents`, stdlib only; reads `GEMINI_API_KEY`)."""
+
+    def __init__(self, name: str, api_key: str | None = None, output_dim: int | None = None, timeout: float = 30.0):
+        import os
+        self.name = name
+        self.api_key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+        if not self.api_key:
+            raise ValueError("GEMINI_API_KEY is not set")
+        self.output_dim = output_dim
+        self.timeout = timeout
+        probe = self.embed(["probe"])
+        self.dim = len(probe[0])
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        import json
+        import urllib.request
+        model_path = self.name if self.name.startswith("models/") else f"models/{self.name}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:batchEmbedContents?key={self.api_key}"
+        reqs = []
+        for t in texts:
+            item = {"model": model_path, "content": {"parts": [{"text": t}]}}
+            if self.output_dim:
+                item["outputDimensionality"] = int(self.output_dim)
+            reqs.append(item)
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"requests": reqs}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return [normalize(e["values"]) for e in data["embeddings"]]
+
+
 def load_embedder(spec: dict | None) -> tuple[Embedder | None, str | None]:
     """(embedder, None) or (None, reason). A model that cannot be loaded is a missing signal, not a crash."""
     if not spec or not spec.get("name"):
         return None, "no embedding model configured (set options.embed_sim.model.name)"
     provider = spec.get("provider", "sentence-transformers")
-    if provider != "sentence-transformers":
-        return None, f"unknown embedding provider {provider!r}"
-    try:
-        return SentenceTransformerEmbedder(spec["name"], spec.get("local_only", False), spec.get("device")), None
-    except ImportError as e:
-        return None, f"sentence-transformers is not usable ({e}); install the `embed` extra"
-    except Exception as e:  # missing model files, no network in local_only mode, out of memory ...
-        return None, f"could not load embedding model {spec['name']!r}: {e}"
+    if provider == "sentence-transformers":
+        try:
+            return SentenceTransformerEmbedder(spec["name"], spec.get("local_only", False), spec.get("device")), None
+        except ImportError as e:
+            return None, f"sentence-transformers is not usable ({e}); install the `embed` extra"
+        except Exception as e:  # missing model files, no network in local_only mode, out of memory ...
+            return None, f"could not load embedding model {spec['name']!r}: {e}"
+    if provider == "ollama":
+        try:
+            return OllamaEmbedder(spec["name"], spec.get("host", "http://127.0.0.1:11434"),
+                                  spec.get("timeout", 30.0)), None
+        except Exception as e:
+            return None, f"could not load ollama embedding model {spec['name']!r}: {e}"
+    if provider == "gemini":
+        try:
+            return GeminiEmbedder(spec["name"], spec.get("api_key"), spec.get("output_dim"),
+                                  spec.get("timeout", 30.0)), None
+        except Exception as e:
+            return None, f"could not load gemini embedding model {spec['name']!r}: {e}"
+    return None, f"unknown embedding provider {provider!r}"
 
 
 # ---------------------------------------------------------------- LSH

@@ -15,15 +15,17 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from .extractors import embed_sim, media, near_dup, novelty, structure
+from .extractors import cadence, embed_sim, media, near_dup, novelty, structure
 from .result import Signal
 
-RELATIONAL = ("near_dup", "structure", "embed_sim", "novelty", "media")
+RELATIONAL = ("near_dup", "structure", "embed_sim", "novelty", "media", "cadence")
 
 
 def _available(entry, name: str) -> bool:
     if name == "novelty":
         return True  # whether it can be measured depends on the amount of text; see novelty.score_from_state
+    if name == "cadence":
+        return bool(entry.author)
     return {"near_dup": entry.minhash, "structure": entry.structure, "embed_sim": entry.embedding,
             "media": entry.media or None}[name] is not None
 
@@ -40,6 +42,8 @@ def _relational_score(entry, name: str, store_size: int, options: dict, media_si
         return embed_sim.score_from_stats(entry.similar, entry.similar_sum, store_size, options)
     if name == "media":
         return media.score_from_count(entry.media_matches, media_size, options)
+    if name == "cadence":
+        return cadence.score_from_rate(entry.cadence_count, entry.cadence_rate, store_size, options)
     return novelty.score_from_state(len(entry.units), entry.shared_units, entry.unique_facts, entry.chars or 0,
                                     store_size, options)
 
@@ -83,15 +87,17 @@ def _update_evidence(entry, signal: str, numbers: dict, new_id: str, cap: int, k
 
 
 def regrade_members(detector, store, new_id: str, matches: list, repeats: list, semantic: list = (),
-                    scan=None, shared: list = ()) -> list[dict]:
+                    scan=None, shared: list = (), cadence_info: tuple = ((), 0, 0.0)) -> list[dict]:
     """Raise the counts of every document that `new_id` matched and re-grade those whose score changes.
 
     `matches` is [(doc_id, similarity)] of near-duplicates, `repeats` the doc_ids sharing the structure
     fingerprint, `semantic` [(doc_id, cosine)] of semantic neighbours, `scan` the new document's novelty state
-    (lexical and semantic marks), `shared` [(doc_id, bits)] of documents sharing media with it. Returns one {id, from, to} per document whose grade or score changed.
+    (lexical and semantic marks), `shared` [(doc_id, bits)] of documents sharing media with it,
+    `cadence_info` is (peer_doc_ids, count, rate_per_hour) for the author. Returns one {id, from, to} per document whose grade or score changed.
     """
     pack = detector.pack
-    delta = defaultdict(lambda: {"near_dup": 0, "structure": 0, "embed_sim": 0, "marks": 0, "common": 0, "media": 0})
+    delta = defaultdict(lambda: {"near_dup": 0, "structure": 0, "embed_sim": 0, "marks": 0, "common": 0, "media": 0,
+                                 "cad_count": 0, "cad_rate": 0.0})
     sims = {"near_dup": {}, "embed_sim": {}}
     for doc_id, sim in matches:
         delta[doc_id]["near_dup"] += 1
@@ -103,6 +109,10 @@ def regrade_members(detector, store, new_id: str, matches: list, repeats: list, 
         sims["embed_sim"][doc_id] = sim
     for doc_id, _ in shared:
         delta[doc_id]["media"] += 1
+    cad_peers, cad_count, cad_rate = cadence_info
+    for doc_id in cad_peers:
+        delta[doc_id]["cad_count"] = cad_count
+        delta[doc_id]["cad_rate"] = cad_rate
     if scan is not None:
         for doc_id, mask in scan.marks.items():
             delta[doc_id]["marks"] |= mask
@@ -123,6 +133,11 @@ def regrade_members(detector, store, new_id: str, matches: list, repeats: list, 
         new_bits = d["marks"] & ~e.shared_mask
         e.shared_mask |= d["marks"]
         e.unique_facts -= d["common"]
+        cad_raised = d["cad_count"] > e.cadence_count or d["cad_rate"] > e.cadence_rate
+        if d["cad_count"] > e.cadence_count:
+            e.cadence_count = d["cad_count"]
+        if d["cad_rate"] > e.cadence_rate:
+            e.cadence_rate = d["cad_rate"]
         if e.signals is None:
             continue  # saved before re-grading existed
         after = {n: _relational_score(e, n, store.size, pack.options.get(n), store.media_size) for n in RELATIONAL}
@@ -141,6 +156,10 @@ def regrade_members(detector, store, new_id: str, matches: list, repeats: list, 
         if d["media"] and "media" in pack.signals:
             _update_evidence(e, "media", {"media_matches": f"media_matches={e.media_matches}"}, new_id,
                              pack.options["media"]["evidence_cap"])
+        if cad_raised and "cadence" in pack.signals:
+            _update_evidence(e, "cadence", {"author_docs": f"author_docs={e.cadence_count}",
+                                            "rate_per_hour": f"rate_per_hour={e.cadence_rate:.2f}"},
+                             new_id, pack.options["cadence"]["evidence_cap"])
         if (new_bits or d["common"]) and "novelty" in pack.signals:
             _update_evidence(e, "novelty", {"reused_sentences": f"reused_sentences={e.shared_units}/{len(e.units)}",
                                             "unique_facts": f"unique_facts={e.unique_facts}/{len(e.facts)}"},

@@ -82,6 +82,7 @@ def _entry_to_dict(e: Entry, include_evidence: bool) -> dict:
         "sentence_vectors": base64.b64encode(e.sentence_vectors).decode("ascii") if e.sentence_vectors else None,
         "sentence_dim": e.sentence_dim,
         "media": [[kind, [f"{h:016x}" for h in hashes]] for kind, hashes in e.media], "media_matches": e.media_matches,
+        "cadence_count": e.cadence_count, "cadence_rate": e.cadence_rate,
     }
 
 
@@ -102,6 +103,7 @@ def _entry_from_dict(d: dict) -> Entry:
         sentence_dim=d.get("sentence_dim", 0),
         media=tuple((kind, tuple(int(h, 16) for h in hashes)) for kind, hashes in d.get("media", ())),
         media_matches=d.get("media_matches", 0),
+        cadence_count=d.get("cadence_count", 0), cadence_rate=d.get("cadence_rate", 0.0),
     )
 
 

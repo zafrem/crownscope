@@ -19,6 +19,7 @@ class Context:
     """Per-document context. `store` is None in Single Mode; relational extractors then report unavailable."""
     store: "Store | None" = None
     doc_id: str | None = None
+    ts: float | None = None
     meta: dict = field(default_factory=dict)
     cache: dict = field(default_factory=dict)
     embedder: object = None  # sentence embedder for embed_sim, None if not configured or not loadable
@@ -65,4 +66,4 @@ def ramp(value: float, lo: float, hi: float) -> float:
     return min(1.0, max(0.0, (value - lo) / (hi - lo)))
 
 
-from . import binoculars, burst, embed_sim, fast_detect, media, near_dup, novelty, pattern, ppl, structure, style  # noqa: E402,F401  (register built-ins)
+from . import binoculars, burst, cadence, embed_sim, fast_detect, media, near_dup, novelty, pattern, ppl, structure, style  # noqa: E402,F401  (register built-ins)

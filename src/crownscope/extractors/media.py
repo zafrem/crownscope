@@ -111,10 +111,10 @@ def video_frames(path: str, video: dict) -> list[int]:
             try:
                 subprocess.run(cmd, check=True, capture_output=True, timeout=video["timeout_seconds"])
                 break
-            except FileNotFoundError:
-                raise MediaError(f"{video['ffmpeg']} not found (video needs ffmpeg)") from None
             except subprocess.TimeoutExpired:
                 raise MediaError(f"{os.path.basename(path)}: ffmpeg timed out") from None
+            except OSError as e:
+                raise MediaError(f"{video['ffmpeg']} not found or not executable ({e.strerror or type(e).__name__})") from None
             except subprocess.CalledProcessError as e:
                 if attempt + 1 < len(timing) and b"Unrecognized option" in e.stderr:
                     continue  # this ffmpeg does not know the flag; try the older one

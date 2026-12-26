@@ -49,7 +49,8 @@ crownscope label check sheet.csv
 crownscope evaluate labeled.csv --pack blog --features
 
 # 라벨 파일에서 가중치와 임계값 학습하기. 교차 검증 포함
-crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
+# --fit-style을 붙이면 style 내부 특징의 범위(lo/hi)와 가중치도 폴드마다 함께 보정합니다
+crownscope fit labeled.csv --pack shopping --cumulative --fit-style -o shopping-fitted.yml
 ```
 
 출력에는 ID, 메타데이터, 점수, 신호, 근거만 있고 문서 원문은 없습니다. Excel로 저장한 한국어 CSV는 `--encoding cp949`로 읽습니다.
@@ -66,14 +67,15 @@ crownscope fit labeled.csv --pack shopping --cumulative -o shopping-fitted.yml
 | `near_dup` | 창 안의 거의 같은 문서(MinHash, LSH) | 스트림 | 구현됨 |
 | `structure` | 반복되는 구성 | 스트림 | 구현됨 |
 | `novelty` | 빌려 온 내용, 빠진 사실, 선택적으로 바꿔 쓴 문장 | 스트림, 모델은 선택 | 구현됨 |
-| `embed_sim` | 의미로 찾는 바꿔 쓴 복사본 | 스트림, 임베딩 모델 | 구현됨, 실제 모델로는 아직 실행하지 않음 |
+| `embed_sim` | 의미로 찾는 바꿔 쓴 복사본 | 스트림, 임베딩 모델(`sentence-transformers`, `ollama`, `gemini`) | 구현됨 |
 | `ppl` | 언어 모델에게 글이 얼마나 예측 가능한지 | 언어 모델 | 구현됨, 첫 한국어 시험에서는 약한 신호 |
 | `burst` | 문장마다 달라지는 예측 가능성의 변동 | 언어 모델 | 구현됨, 아직 평가 전 |
 | `fast_detect` | 확률 곡률(Fast-DetectGPT 방식) | 언어 모델 | 구현됨, 아직 평가 전 |
 | `binoculars` | 관찰자/수행자 퍼플렉시티 비율 | 토크나이저가 같은 모델 두 개 | 구현됨, 아직 평가 전 |
 | `media` | 창 안의 다른 문서도 쓰는 이미지와 동영상 | 스트림, `meta.media`, Pillow(동영상은 ffmpeg) | 구현됨, 실제 게시물로는 아직 평가 전, 합성 영상과 소규모 실제 사진·동영상으로 측정함(포지 저장소의 `docs/media-evaluation.md`) |
+| `cadence` | 창 안의 동일 작성자 고속 발행(버스트) 속도 | 스트림, `meta.author`, 타임스탬프 | 구현됨 (모델 불필요) |
 
-`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
+`embed_sim`, `ppl`, `burst`, `fast_detect`, `binoculars`, `media`, `cadence`는 기본 팩에서 꺼져 있습니다. 팩의 `signals`와 `weights`에 넣고
 옵션에 모델을 지정하면 켜지며, 그렇지 않으면 아무것도 내려받거나 불러오지 않습니다.
 
 ## 광고 패턴

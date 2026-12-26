@@ -85,6 +85,9 @@ class Entry:
     # documents share any of it
     media: tuple = ()
     media_matches: int = 0
+    # cadence: author's running burst count and peak rate_per_hour while this entry is in the window
+    cadence_count: int = 0
+    cadence_rate: float = 0.0
 
     @property
     def shared_units(self) -> int:
@@ -140,6 +143,7 @@ class Store:
                               for i in range(self._media_distance + 1)]
         self._media_buckets: dict[tuple[int, int], set[str]] = defaultdict(set)
         self._media_docs = 0
+        self._authors: dict[str, set[str]] = defaultdict(set)
         self.on_evict: Callable[["Entry"], None] | None = None  # called for window evictions, not replacements
 
     def get(self, doc_id: str) -> "Entry":
@@ -210,6 +214,8 @@ class Store:
             self._media_docs += 1
             for key in self._media_keys(h for _, hashes in entry.media for h in hashes):
                 self._media_buckets[key].add(entry.doc_id)
+        if entry.author is not None:
+            self._authors[entry.author].add(entry.doc_id)
 
     def _media_keys(self, hashes):
         return {(i, (h >> lo) & ((1 << (hi - lo)) - 1)) for h in hashes for i, (lo, hi) in enumerate(self._media_chunks)}
@@ -355,6 +361,11 @@ class Store:
                 bucket.discard(doc_id)
                 if not bucket:
                     del self._media_buckets[key]
+        if entry.author is not None:
+            ids = self._authors[entry.author]
+            ids.discard(doc_id)
+            if not ids:
+                del self._authors[entry.author]
 
     def expire(self, now: float) -> None:
         """Evict by count and by age (NFR-4). Oldest-inserted first."""
@@ -432,3 +443,14 @@ class Store:
 
     def structure_counts(self) -> Counter:
         return Counter({fp: len(ids) for fp, ids in self._structures.items()})
+
+    def author_cadence(self, author: str, now_ts: float, min_span_hours: float,
+                       exclude: str | None = None) -> tuple[list[str], int, float]:
+        """(peer doc_ids, total docs including current, rate_per_hour) for `author` in the window."""
+        peers = sorted(self._authors.get(author, set()) - {exclude})
+        count = len(peers) + 1
+        if count <= 1:
+            return peers, count, 0.0
+        timestamps = [self._entries[d].ts for d in peers] + [now_ts]
+        span = (max(timestamps) - min(timestamps)) / 3600
+        return peers, count, (count - 1) / max(span, min_span_hours)
